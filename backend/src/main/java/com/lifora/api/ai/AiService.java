@@ -50,6 +50,7 @@ import java.util.stream.Collectors;
 public class AiService {
     private final AiConversationRepository conversationRepository;
     private final AiMessageRepository messageRepository;
+    private final AiMemoryRepository memoryRepository;
     private final PreferenceService preferenceService;
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
@@ -196,6 +197,11 @@ public class AiService {
             }
             if (matchesAny(lower, "what can you do", "^help\\b", "how do you work", "capabilities")) {
                 return new ProviderReply(helpText(), "local");
+            }
+            ProviderReply remembered = tryRemember(userId, text);
+            if (remembered != null) return remembered;
+            if (matchesAny(lower, "what do you remember", "my memories", "memory about me", "remember about me")) {
+                return new ProviderReply(memorySummary(userId), "local");
             }
             ProviderReply task = tryCreateTask(userId, text, lower);
             if (task != null) return task;
@@ -674,7 +680,7 @@ public class AiService {
                 + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
                 + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
                 + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
-                + "LIFORA context:\n" + externalContext(userId);
+                + "LIFORA context:\n" + externalContext(userId, text);
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", system));
@@ -760,13 +766,65 @@ public class AiService {
         return out;
     }
 
-    private String externalContext(Long userId) {
+    // ------------------------------------------------------------------ Memory
+
+    private ProviderReply tryRemember(Long userId, String text) {
+        Matcher m = Pattern.compile("^(?:please\\s+)?remember(?: that)?\\s*[:\\-]?\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(text.trim());
+        if (!m.matches()) return null;
+        String content = m.group(1).trim();
+        if (content.isBlank()) return new ProviderReply("Tell me what to remember, for example: `Remember that I prefer morning workouts`.", "local");
+        if (content.length() > 2000) content = content.substring(0, 2000);
+        String memoryContent = content;
+        AiMemory memory = memoryRepository.findFirstByUserIdAndContentIgnoreCase(userId, content).orElseGet(() -> {
+            AiMemory created = new AiMemory();
+            created.setUserId(userId);
+            created.setContent(memoryContent);
+            created.setCategory("CONVERSATION");
+            created.setSource("AI");
+            created.setConfirmed(true);
+            return memoryRepository.save(created);
+        });
+        return new ProviderReply("Remembered: **" + memory.getContent() + "**\n\nYou can review, edit or delete memories in Settings → AI & integrations.", "local");
+    }
+
+    private String memorySummary(Long userId) {
+        List<AiMemory> memories = memoryRepository.findByUserIdAndConfirmedTrueOrderByUpdatedAtDesc(userId);
+        StringBuilder sb = new StringBuilder("### What I know about you\n\n");
+        sb.append("- **Profile:** ").append(profileContext(userId)).append("\n");
+        if (memories.isEmpty()) {
+            sb.append("\n- No saved memories yet. Say `Remember that ...` to add one.");
+        } else {
+            sb.append("\n**Saved memories**\n");
+            memories.stream().limit(20).forEach(m -> sb.append("- ").append(m.getContent())
+                    .append(m.getCategory() == null ? "" : " _(" + m.getCategory() + ")_").append("\n"));
+        }
+        sb.append("\nEverything above is stored only in your LIFORA account.");
+        return sb.toString();
+    }
+
+    /** Ranks saved memories by overlap with the current message so only relevant ones are sent to a provider. */
+    private String memoryContext(Long userId, String text) {
+        List<AiMemory> memories = memoryRepository.findByUserIdAndConfirmedTrueOrderByUpdatedAtDesc(userId);
+        if (memories.isEmpty()) return "none saved.";
+        Set<String> tokens = Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+                .filter(w -> w.length() > 2).collect(Collectors.toSet());
+        List<AiMemory> ranked = memories.stream()
+                .sorted(Comparator.comparingLong((AiMemory m) -> {
+                    String content = m.getContent().toLowerCase(Locale.ROOT);
+                    return tokens.stream().filter(content::contains).count();
+                }).reversed().thenComparing(AiMemory::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(6).toList();
+        return ranked.stream().map(AiMemory::getContent).collect(Collectors.joining(" | "));
+    }
+
+    private String externalContext(Long userId, String text) {
         Report week = reportsService.weekly(userId, null);
         Report day = reportsService.daily(userId, null);
         String plans = planMyDay(userId);
         if (plans.length() > 2200) plans = plans.substring(0, 2200) + "…";
         StringBuilder sb = new StringBuilder();
         sb.append("Owner personal profile: ").append(profileContext(userId)).append("\n");
+        sb.append("Relevant saved memories: ").append(memoryContext(userId, text)).append("\n");
         sb.append("Today summary: ").append(day.highlights().stream().limit(3).collect(Collectors.joining(" "))).append("\n");
         sb.append("Last 7 days metrics: tasks completed ").append(week.tasks().completed()).append(", open ").append(week.tasks().openNow())
                 .append(", overdue ").append(week.tasks().overdueNow()).append("; habit consistency ").append(week.habits().consistencyPct())

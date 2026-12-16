@@ -11,19 +11,20 @@ import {
   KeyRound,
   LayoutDashboard,
   Palette,
+  Pencil,
   Save,
   ShieldCheck,
   Trash2,
   User as UserIcon,
   Volume2,
 } from 'lucide-react';
-import { api, errorMessage, get, getDesktopToken, post, put } from '@/lib/api';
+import { api, del, errorMessage, get, getDesktopToken, post, put } from '@/lib/api';
 import { Preferences, useAuth } from '@/lib/auth';
 import { getSoundSettings, onSoundSettingsChange, playNotificationSound, setSoundSettings, type SoundSettings } from '@/lib/notification-sound';
 import { useToast } from '@/lib/toast';
 import { useConfirm } from '@/lib/confirm';
 import { fmtDateTime, isoDate } from '@/lib/format';
-import { Card, Empty, ErrorBox, PageHeader, Skeleton, StatusBadge, Switch, Tabs } from '@/components/ui';
+import { Card, Empty, ErrorBox, Modal, PageHeader, Skeleton, StatusBadge, Switch, Tabs } from '@/components/ui';
 
 type AnyRec = Record<string, any>;
 type TabKey = 'profile' | 'personal' | 'preferences' | 'notifications' | 'ai' | 'security' | 'account';
@@ -937,7 +938,164 @@ function AiTab({
           </p>
         </Card>
       </div>
+
+      <MemoryCard />
     </form>
+  );
+}
+
+function MemoryCard() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [items, setItems] = useState<AnyRec[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [content, setContent] = useState('');
+  const [category, setCategory] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<AnyRec | null>(null);
+  const [editContent, setEditContent] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await get<AnyRec[]>('/api/v1/ai/memories'));
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const add = async () => {
+    if (!content.trim()) return;
+    setSaving(true);
+    try {
+      await post('/api/v1/ai/memories', { content: content.trim(), category: category.trim() || 'GENERAL', source: 'USER', confirmed: true });
+      setContent('');
+      setCategory('');
+      toast.success('Memory saved');
+      load();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEdit = (m: AnyRec) => {
+    setEditing(m);
+    setEditContent(m.content || '');
+    setEditCategory(m.category || '');
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    try {
+      await put(`/api/v1/ai/memories/${editing.id}`, { ...editing, content: editContent.trim(), category: editCategory.trim() || 'GENERAL' });
+      setEditing(null);
+      toast.success('Memory updated');
+      load();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const remove = async (m: AnyRec) => {
+    const ok = await confirm({
+      title: 'Delete this memory?',
+      message: 'The assistant will no longer use it in future conversations. This cannot be undone.',
+      confirmLabel: 'Delete memory',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await del(`/api/v1/ai/memories/${m.id}`);
+      toast.success('Memory deleted');
+      load();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  return (
+    <Card title={<span className="flex items-center gap-1.5"><Bot size={15} /> Assistant memory</span>}>
+      <p className="mb-3 text-xs text-muted">
+        Facts the assistant may use in later conversations. Only relevant memories are sent to an external provider; they never
+        leave your LIFORA account otherwise. Review or remove anything you no longer want remembered.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          className="input flex-1"
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder="e.g. I prefer morning workouts and study best at night"
+          maxLength={2000}
+          aria-label="New memory"
+        />
+        <input
+          className="input sm:w-[170px]"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          placeholder="Category (optional)"
+          maxLength={60}
+          aria-label="Memory category"
+        />
+        <button type="button" className="btn btn-primary" onClick={add} disabled={saving || !content.trim()}>
+          {saving ? 'Saving…' : 'Add memory'}
+        </button>
+      </div>
+      {error && <div className="mt-3"><ErrorBox message={error} onRetry={load} /></div>}
+      {!items && !error ? (
+        <div className="mt-3"><Skeleton rows={3} /></div>
+      ) : !items || items.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">No memories yet. Say “Remember that …” in the AI chat or add one above.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line rounded-md border border-line">
+          {items.map((m) => (
+            <li key={m.id} className="flex items-start gap-3 px-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-ink">{m.content}</p>
+                <p className="mt-0.5 text-2xs text-subtle">
+                  {m.category || 'GENERAL'} · {m.source || 'USER'} · {m.updatedAt ? fmtDateTime(m.updatedAt) : ''}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-0.5">
+                <button type="button" className="icon-btn h-7 w-7" onClick={() => openEdit(m)} aria-label="Edit memory">
+                  <Pencil size={13} />
+                </button>
+                <button type="button" className="icon-btn h-7 w-7 hover:text-danger" onClick={() => remove(m)} aria-label="Delete memory">
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Modal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Edit memory"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={!editContent.trim()}>Save memory</button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="label" htmlFor="mem-edit">Memory</label>
+            <textarea id="mem-edit" className="input" rows={4} value={editContent} onChange={(e) => setEditContent(e.target.value)} maxLength={2000} />
+          </div>
+          <div>
+            <label className="label" htmlFor="mem-cat">Category</label>
+            <input id="mem-cat" className="input" value={editCategory} onChange={(e) => setEditCategory(e.target.value)} maxLength={60} />
+          </div>
+        </div>
+      </Modal>
+    </Card>
   );
 }
 
