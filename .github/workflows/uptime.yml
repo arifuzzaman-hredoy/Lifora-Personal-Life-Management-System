@@ -1,0 +1,20 @@
+name: Uptime check
+
+on:
+  schedule:
+    # Every 10 minutes: verifies the API is healthy and keeps the free Render instance warm.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping API health endpoint
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 100 https://lifora-api.onrender.com/actuator/health)
+          echo "API health HTTP $code"
+          test "$code" = "200"
