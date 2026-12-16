@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect LIFORA desktop</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #f3f4f2;
+        --surface: #ffffff;
+        --line: #e2e5e1;
+        --ink: #1c2523;
+        --muted: #68736f;
+        --accent: #0f5f57;
+        --accent-soft: #e7f1ef;
+        --danger: #a33227;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+      }
+      main { padding: 28px 26px; }
+      .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+      .logo {
+        width: 34px; height: 34px; border-radius: 8px; background: var(--accent);
+        color: #fff; display: grid; place-items: center; font-weight: 700; letter-spacing: 0.5px;
+      }
+      h1 { font-size: 17px; margin: 0; }
+      p.lead { color: var(--muted); margin: 0 0 18px; }
+      form { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+      label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+      input {
+        width: 100%; padding: 9px 10px; margin-bottom: 14px; border: 1px solid var(--line);
+        border-radius: 6px; font: inherit; color: var(--ink); background: #fff;
+      }
+      input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+      button {
+        font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 9px 14px;
+        border: 1px solid transparent;
+      }
+      #submit { width: 100%; background: var(--accent); color: #fff; }
+      #submit:disabled { opacity: 0.6; cursor: default; }
+      #disconnect {
+        width: 100%; margin-top: 10px; background: transparent; color: var(--danger);
+        border-color: var(--line);
+      }
+      .msg { min-height: 20px; margin-top: 12px; font-size: 13px; }
+      .msg.error { color: var(--danger); }
+      .msg.ok { color: var(--accent); }
+      .note { margin-top: 16px; font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <div class="logo">L</div>
+        <h1>LIFORA desktop</h1>
+      </div>
+      <p class="lead">
+        Sign in once to receive native Windows notifications. Your token is stored securely in
+        Windows Credential Manager and is only used to fetch your notifications.
+      </p>
+      <form id="form">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required />
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required />
+        <button id="submit" type="submit">Connect this device</button>
+        <button id="disconnect" type="button" hidden>Disconnect this device</button>
+      </form>
+      <div id="msg" class="msg"></div>
+      <p class="note">
+        The full LIFORA app opens in its own window. Closing that window keeps LIFORA running in
+        the system tray so notifications keep arriving.
+      </p>
+    </main>
+    <script>
+      const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+      const form = document.getElementById('form');
+      const msg = document.getElementById('msg');
+      const submit = document.getElementById('submit');
+      const disconnect = document.getElementById('disconnect');
+
+      function setMsg(text, kind) {
+        msg.textContent = text || '';
+        msg.className = 'msg' + (kind ? ' ' + kind : '');
+      }
+
+      async function refresh() {
+        try {
+          const connected = await invoke('desktop_status');
+          disconnect.hidden = !connected;
+          if (connected) setMsg('This device is connected for desktop notifications.', 'ok');
+        } catch (e) {
+          setMsg(String(e), 'error');
+        }
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        setMsg('Connecting…');
+        try {
+          await invoke('desktop_login', {
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+          });
+          setMsg('Connected. You can close this window.', 'ok');
+          form.reset();
+          await refresh();
+        } catch (e) {
+          setMsg(String(e), 'error');
+        } finally {
+          submit.disabled = false;
+        }
+      });
+
+      disconnect.addEventListener('click', async () => {
+        await invoke('desktop_logout');
+        setMsg('This device has been disconnected.');
+        await refresh();
+      });
+
+      refresh();
+    </script>
+  </body>
+</html>

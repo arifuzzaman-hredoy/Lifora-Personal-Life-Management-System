@@ -55,4 +55,37 @@ Vercel (`lifora-web`) needs `LIFORA_BACKEND_URL=https://lifora-api.onrender.com`
 
 ## Verification
 
-See the final section of this document for the latest verification results.
+Verified on 2026-12-16 against the production deployment:
+
+**Infrastructure**
+
+- `https://lifora-api.onrender.com/actuator/health` → `200 {"status":"UP"}`.
+- Neon PostgreSQL 18.7 reachable; Flyway migrations applied successfully at startup.
+- `https://lifora.oxytumzone.com` served by Vercel through the Cloudflare-proxied CNAME; HTTPS valid.
+- Custom domain `lifora.oxytumzone.com` verified in Vercel; `_vercel` TXT record added in Cloudflare.
+
+**Web app**
+
+- All 22 routes (`/`, `/login`, `/register`, 18 module pages, `/reports`, `/settings`) → HTTP 200.
+- `/sw.js` and `/manifest.webmanifest` → HTTP 200.
+
+**API (production, authenticated as the owner account)**
+
+- Login via the httpOnly cookie through the Vercel proxy → 200; `/api/v1/me` → 200.
+- `/api/v1/dashboard`, `/notifications`, `/notifications/channels/status`, `/notifications/push/public-key`,
+  `/ai/status`, `/reports/overview`, `/automations/summary`, `/calendar` → all 200.
+- Web Push: configured (VAPID public key served). Desktop channel: configured. AI: hybrid (local engine + free provider).
+- Desktop bearer login (`X-Lifora-Client: desktop`) → token issued; `/notifications/desktop/pending` → 200.
+- Registration after owner signup: `403 Registration is disabled on this instance`.
+- CSRF guard: cookie-authenticated POST without `X-Requested-With` → 403; with it → succeeds.
+- Logout → 204.
+
+**Desktop**
+
+- `npx tauri build --bundles nsis` succeeded (Rust release build 6m 31s).
+- Installer: `desktop/src-tauri/target/release/bundle/nsis/LIFORA_1.0.0_x64-setup.exe` (2.69 MiB).
+
+**Automated tests**
+
+- Backend: `mvn clean test` → 14/14 tests pass.
+- Frontend: `npm test` → 8/8 tests pass; `npm run typecheck` and `npm run build` succeed.

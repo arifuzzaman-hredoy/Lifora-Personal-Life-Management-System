@@ -1,0 +1,15 @@
+{
+  "name": "lifora-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LIFORA Windows desktop companion: native notifications, tray, autostart.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build --bundles nsis",
+    "icons": "tauri icon ../frontend/public/icon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}
