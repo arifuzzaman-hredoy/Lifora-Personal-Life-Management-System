@@ -26,6 +26,7 @@ import { useToast } from '@/lib/toast';
 import { useConfirm } from '@/lib/confirm';
 import { fmtDateTime, relativeTime } from '@/lib/format';
 import { Card, Empty, ErrorBox, Modal, PageHeader, Skeleton, StatusBadge, Tabs } from '@/components/ui';
+import { NotificationSoundToggle, NotificationTypeIcon, notificationTypeLabel } from '@/components/notifications-bell';
 
 type AnyRec = Record<string, any>;
 type TabKey = 'inbox' | 'channels';
@@ -361,6 +362,7 @@ export default function NotificationsPage() {
               ))}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              <NotificationSoundToggle />
               <select className="input h-8 w-[130px] text-xs" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} aria-label="Filter by priority">
                 <option value="all">All priorities</option>
                 {priorities.map((p) => (
@@ -401,7 +403,8 @@ export default function NotificationsPage() {
                 const priority = n.priority || 'NORMAL';
                 const overdueSnooze = n.snoozedUntil && new Date(n.snoozedUntil).getTime() > Date.now();
                 return (
-                  <li key={n.id} className={`group flex gap-3 px-4 py-3 transition-colors ${n.read ? '' : 'bg-accent-soft/25'}`}>
+                  <li key={n.id} className={`group flex gap-3.5 px-5 py-4 transition-colors ${n.read ? '' : 'bg-accent-soft/25'}`}>
+                    <NotificationTypeIcon type={n.type} size={16} />
                     <button
                       onClick={() => setRead(n, !n.read)}
                       disabled={busyId === n.id}
@@ -416,17 +419,17 @@ export default function NotificationsPage() {
                     </button>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={`text-sm ${n.read ? 'text-muted' : 'font-semibold text-ink'}`}>{n.title}</span>
+                        <span className={`text-[15px] leading-6 ${n.read ? 'text-muted' : 'font-semibold text-ink'}`}>{n.title}</span>
                         {priority !== 'NORMAL' && <StatusBadge value={priority} />}
-                        {n.type && n.type !== 'REMINDER' && <span className="badge bg-canvas text-muted">{String(n.type).replace(/_/g, ' ').toLowerCase()}</span>}
+                        {n.type && n.type !== 'REMINDER' && <span className="badge bg-canvas text-muted">{notificationTypeLabel(n.type)}</span>}
                         {overdueSnooze && (
                           <span className="badge bg-canvas text-muted">
                             <Clock size={10} className="mr-1" /> snoozed until {fmtDateTime(n.snoozedUntil)}
                           </span>
                         )}
                       </div>
-                      <p className={`mt-0.5 whitespace-pre-wrap text-sm ${n.read ? 'text-muted' : 'text-ink'}`}>{n.message}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs text-subtle">
+                      <p className={`mt-1 whitespace-pre-wrap text-sm leading-6 ${n.read ? 'text-muted' : 'text-ink'}`}>{n.message}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
                         <span title={n.createdAt ? fmtDateTime(n.createdAt) : ''}>{relativeTime(n.createdAt)}</span>
                         {n.source && n.source !== 'SYSTEM' && <span>via {String(n.source).replace(/_/g, ' ').toLowerCase()}</span>}
                         {n.webPushSentAt && <span className="text-accent">Web Push ✓</span>}

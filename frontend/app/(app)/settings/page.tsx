@@ -15,9 +15,11 @@ import {
   ShieldCheck,
   Trash2,
   User as UserIcon,
+  Volume2,
 } from 'lucide-react';
 import { api, errorMessage, get, getDesktopToken, post, put } from '@/lib/api';
 import { Preferences, useAuth } from '@/lib/auth';
+import { getSoundSettings, onSoundSettingsChange, playNotificationSound, setSoundSettings, type SoundSettings } from '@/lib/notification-sound';
 import { useToast } from '@/lib/toast';
 import { useConfirm } from '@/lib/confirm';
 import { fmtDateTime, isoDate } from '@/lib/format';
@@ -493,6 +495,8 @@ function NotificationsTab({
             Times use your timezone ({draft.timezone || 'Asia/Dhaka'}). Overnight windows like 22:00 → 07:00 are supported.
           </p>
         </Card>
+
+        <SoundSettingsCard />
       </div>
       <div className="flex justify-end">
         <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -528,6 +532,54 @@ function ChannelRow({
       </div>
       <Switch checked={checked && configured} onChange={onChange} disabled={!configured} label={<span className="sr-only">Enable {title}</span>} />
     </div>
+  );
+}
+
+function SoundSettingsCard() {
+  const [sound, setSound] = useState<SoundSettings>({ enabled: true, volume: 0.4 });
+
+  useEffect(() => {
+    const sync = () => setSound(getSoundSettings());
+    sync();
+    return onSoundSettingsChange(setSound);
+  }, []);
+
+  const update = (patch: Partial<SoundSettings>) => setSoundSettings(patch);
+
+  return (
+    <Card title={<span className="flex items-center gap-1.5"><Volume2 size={15} /> Alert sound</span>}>
+      <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-canvas/40 px-3 py-2.5">
+        <div>
+          <div className="text-sm font-medium text-ink">Play a sound for new notifications</div>
+          <div className="text-xs text-muted">A short, soft chime plays in this browser and in the LIFORA desktop app.</div>
+        </div>
+        <Switch checked={sound.enabled} onChange={(v) => update({ enabled: v })} label={<span className="sr-only">Enable notification sound</span>} />
+      </div>
+      <div className="mt-4">
+        <div className="flex items-center justify-between">
+          <label className="label mb-0" htmlFor="sound-volume">Volume</label>
+          <span className="text-xs tabular-nums text-muted">{Math.round(sound.volume * 100)}%</span>
+        </div>
+        <input
+          id="sound-volume"
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(sound.volume * 100)}
+          disabled={!sound.enabled}
+          onChange={(e) => update({ volume: Number(e.target.value) / 100 })}
+          className="mt-1 w-full accent-[#0f5f57]"
+        />
+        <div className="mt-3 flex justify-end">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => playNotificationSound()} disabled={!sound.enabled || sound.volume === 0}>
+            <Volume2 size={13} /> Test sound
+          </button>
+        </div>
+        <p className="mt-2 text-2xs text-muted">
+          Windows native toast sounds are controlled by Windows notification settings; this chime is LIFORA&apos;s own and is stored per device.
+        </p>
+      </div>
+    </Card>
   );
 }
 
