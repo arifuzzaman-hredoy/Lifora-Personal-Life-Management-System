@@ -1,0 +1,12 @@
+{
+  "name": "LIFORA — Personal Life Management & Automation System",
+  "short_name": "LIFORA",
+  "description": "Organize Your Life. Build Better Habits. Become Better Every Day.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#f3f4f2",
+  "theme_color": "#0f5f57",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
