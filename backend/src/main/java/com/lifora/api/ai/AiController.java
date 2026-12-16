@@ -1,6 +1,7 @@
 package com.lifora.api.ai;
 
 import com.lifora.api.security.AuthUser;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,6 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiController {
     private final AiService aiService;
+    private final AiToolService aiToolService;
 
     public record CreateConversationRequest(@Size(max = 180) String title) {}
     public record RenameRequest(@NotBlank @Size(max = 180) String title) {}
@@ -63,5 +65,20 @@ public class AiController {
     @PostMapping("/chat")
     public AiService.ChatResult chat(@Valid @RequestBody ChatRequest request, @AuthenticationPrincipal AuthUser user) {
         return aiService.chat(user.id(), request.conversationId(), request.content());
+    }
+
+    @GetMapping("/actions")
+    public List<AiPendingAction> actions(@RequestParam(defaultValue = "PENDING") String status, @AuthenticationPrincipal AuthUser user) {
+        return aiToolService.list(user.id(), status);
+    }
+
+    @PostMapping("/actions/{id}/confirm")
+    public AiPendingAction confirmAction(@PathVariable Long id, @AuthenticationPrincipal AuthUser user, HttpServletRequest http) {
+        return aiToolService.confirm(user.id(), id, http);
+    }
+
+    @PostMapping("/actions/{id}/cancel")
+    public AiPendingAction cancelAction(@PathVariable Long id, @AuthenticationPrincipal AuthUser user) {
+        return aiToolService.cancel(user.id(), id);
     }
 }

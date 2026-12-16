@@ -28,6 +28,14 @@ public abstract class IntegrationTestSupport {
 
     protected record TestUser(String email, String password, Cookie cookie, String token, long id) {}
 
+    private static final java.util.concurrent.atomic.AtomicInteger RATE_IP = new java.util.concurrent.atomic.AtomicInteger(1);
+
+    /** Unique forwarded IP per registration so the production rate limiter does not trip across the test suite. */
+    private static String nextTestIp() {
+        int n = RATE_IP.getAndIncrement();
+        return "10.20." + (n / 250) + "." + (n % 250 + 1);
+    }
+
     protected String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@lifora.test";
     }
@@ -40,6 +48,7 @@ public abstract class IntegrationTestSupport {
         body.put("password", password);
         body.put("fullName", "Test Owner");
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
+                        .header("X-Forwarded-For", nextTestIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isCreated())
@@ -58,6 +67,7 @@ public abstract class IntegrationTestSupport {
         body.put("fullName", "Desktop Owner");
         MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
                         .header("X-Lifora-Client", "desktop")
+                        .header("X-Forwarded-For", nextTestIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isCreated())

@@ -51,6 +51,7 @@ public class AiService {
     private final AiConversationRepository conversationRepository;
     private final AiMessageRepository messageRepository;
     private final AiMemoryRepository memoryRepository;
+    private final AiToolService aiToolService;
     private final PreferenceService preferenceService;
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
@@ -87,6 +88,8 @@ public class AiService {
         out.put("capabilities", List.of(
                 "Plan my day from today's routine, tasks and habits",
                 "Create tasks from natural language (e.g. \"Add task Revise chapter 3 tomorrow at 6pm high priority\")",
+                "List, complete and delete tasks by id (deletion needs explicit confirmation)",
+                "Remember facts you ask it to remember, and recall them later",
                 "Explain overdue tasks and weekly / daily performance reports",
                 "Suggest a reschedule for missed routines or study blocks",
                 "Analyse habits, goals, finances, health, study and reading data",
@@ -95,8 +98,8 @@ public class AiService {
                 "Plan my day",
                 "What's overdue?",
                 "Add task Revise chapter 3 tomorrow at 6pm",
+                "Show my tasks",
                 "How was my week?",
-                "Reschedule my missed study session",
                 "Analyse my habits"));
         return out;
     }
@@ -203,6 +206,8 @@ public class AiService {
             if (matchesAny(lower, "what do you remember", "my memories", "memory about me", "remember about me")) {
                 return new ProviderReply(memorySummary(userId), "local");
             }
+            AiToolService.ToolReply tool = aiToolService.handle(userId, text, lower);
+            if (tool.handled()) return new ProviderReply(tool.message(), "local");
             ProviderReply task = tryCreateTask(userId, text, lower);
             if (task != null) return task;
             if (matchesAny(lower, "\\b(plan (my|the) day|today'?s plan|daily plan|what should i do today|my day|today'?s agenda|schedule for today)\\b")) {

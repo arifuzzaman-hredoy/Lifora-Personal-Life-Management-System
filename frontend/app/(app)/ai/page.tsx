@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, MessageSquarePlus, Pencil, Send, Sparkles, Trash2, User } from 'lucide-react';
+import { Bot, MessageSquarePlus, Pencil, Send, Sparkles, Trash2, User, AlertTriangle } from 'lucide-react';
 import { del, errorMessage, get, patch, post } from '@/lib/api';
 import { useToast } from '@/lib/toast';
 import { useConfirm } from '@/lib/confirm';
@@ -24,6 +24,7 @@ export default function AiPage() {
   const [threadLoading, setThreadLoading] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [pendingActions, setPendingActions] = useState<AnyRec[]>([]);
   const [renaming, setRenaming] = useState<Conversation | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [savingRename, setSavingRename] = useState(false);
@@ -44,10 +45,19 @@ export default function AiPage() {
     }
   }, []);
 
+  const loadPending = useCallback(async () => {
+    try {
+      setPendingActions(await get<AnyRec[]>('/api/v1/ai/actions?status=PENDING'));
+    } catch {
+      /* non-critical */
+    }
+  }, []);
+
   useEffect(() => {
     get<AnyRec>('/api/v1/ai/status').then(setStatus).catch(() => undefined);
     loadList();
-  }, [loadList]);
+    loadPending();
+  }, [loadList, loadPending]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -96,6 +106,7 @@ export default function AiPage() {
         return [...base, res.userMessage, res.assistantMessage];
       });
       await loadList();
+      await loadPending();
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m !== optimistic));
       setInput(content);
@@ -103,6 +114,17 @@ export default function AiPage() {
     } finally {
       setSending(false);
       inputRef.current?.focus();
+    }
+  };
+
+  const resolvePending = async (action: AnyRec, verb: 'confirm' | 'cancel') => {
+    try {
+      const res = await post<AnyRec>(`/api/v1/ai/actions/${action.id}/${verb}`);
+      toast.success(verb === 'confirm' ? res.resultMessage || 'Action completed' : 'Action cancelled');
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      loadPending();
     }
   };
 
@@ -334,6 +356,27 @@ export default function AiPage() {
               </div>
             )}
           </div>
+
+          {pendingActions.length > 0 && (
+            <div className="border-t border-line bg-canvas px-3 py-2">
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <AlertTriangle size={13} className="text-warn" /> Waiting for your confirmation
+              </div>
+              <ul className="space-y-1.5">
+                {pendingActions.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-surface px-2.5 py-1.5">
+                    <span className="text-xs text-ink">
+                      <span className="font-medium">#{a.id}</span> {a.summary}
+                    </span>
+                    <span className="flex gap-1">
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => resolvePending(a, 'confirm')}>Confirm</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => resolvePending(a, 'cancel')}>Cancel</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <form
             className="border-t border-line p-3"
