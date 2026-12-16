@@ -44,3 +44,4 @@ screenshots/tmp/
 # Local tooling artifacts
 .VSCodeCounter/
 .cloudflare/
+*.tsbuildinfo
