@@ -20,6 +20,8 @@ import com.lifora.api.routine.RoutineDtos.TodayItem;
 import com.lifora.api.routine.RoutineService;
 import com.lifora.api.task.Task;
 import com.lifora.api.task.TaskRepository;
+import com.lifora.api.personalprofile.PersonalProfile;
+import com.lifora.api.personalprofile.PersonalProfileRepository;
 import com.lifora.api.user.PreferenceService;
 import com.lifora.api.user.User;
 import com.lifora.api.user.UserPreference;
@@ -57,6 +59,7 @@ public class AiService {
     private final FinanceSummaryService financeSummaryService;
     private final HealthOverviewController healthOverviewController;
     private final GoalRepository goalRepository;
+    private final PersonalProfileRepository profileRepository;
     private final AcademicExamRepository examRepository;
     private final AcademicAssignmentRepository assignmentRepository;
     private final StudySessionRepository studySessionRepository;
@@ -258,6 +261,8 @@ public class AiService {
     private String greeting(Long userId) {
         User user = userRepository.findById(userId).orElse(null);
         String name = user != null ? user.getFullName() : "there";
+        PersonalProfile profile = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
+        if (profile != null && profile.getPreferredName() != null && !profile.getPreferredName().isBlank()) name = profile.getPreferredName();
         String first = name.contains(" ") ? name.substring(0, name.indexOf(' ')) : name;
         Report r = reportsService.daily(userId, null);
         return "Hello " + first + "! Here's your day so far: " + r.tasks().completed() + " task(s) completed, "
@@ -727,12 +732,41 @@ public class AiService {
         return contentNode.asText(null);
     }
 
+    private String profileContext(Long userId) {
+        PersonalProfile p = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
+        if (p == null) return "no personal profile saved yet.";
+        List<String> parts = new ArrayList<>();
+        if (p.getPreferredName() != null) parts.add("preferred name " + p.getPreferredName());
+        if (p.getDateOfBirth() != null) parts.add("born " + p.getDateOfBirth());
+        if (p.getGender() != null) parts.add(p.getGender());
+        if (p.getBloodGroup() != null) parts.add("blood group " + p.getBloodGroup());
+        if (p.getCity() != null || p.getCountry() != null) parts.add("lives in " + String.join(", ", nonNull(p.getCity(), p.getCountry())));
+        if (p.getInstitution() != null) parts.add(p.getInstitution() + (p.getDepartment() != null ? " (" + p.getDepartment() + ")" : "") + (p.getSemester() != null ? ", " + p.getSemester() : ""));
+        if (p.getEmploymentStatus() != null) parts.add("employment: " + p.getEmploymentStatus());
+        if (p.getCareerGoal() != null) parts.add("career goal: " + p.getCareerGoal());
+        if (p.getHeightCm() != null || p.getWeightKg() != null) parts.add("health: height " + p.getHeightCm() + " cm, weight " + p.getWeightKg() + " kg, target " + p.getTargetWeightKg() + " kg");
+        if (p.getFitnessGoal() != null) parts.add("fitness goal: " + p.getFitnessGoal());
+        if (p.getPrayerCity() != null) parts.add("prayer city " + p.getPrayerCity() + (p.getWakeBeforeFajrMinutes() != null ? ", wakes " + p.getWakeBeforeFajrMinutes() + " min before Fajr" : ""));
+        if (p.getMonthlyBudgetBdt() != null) parts.add("monthly budget " + p.getMonthlyBudgetBdt().toPlainString() + " BDT");
+        if (p.getFinancialNotes() != null) parts.add("finances: " + p.getFinancialNotes());
+        if (p.getLifeMission() != null) parts.add("mission: " + p.getLifeMission());
+        if (p.getFamilyNotes() != null) parts.add("family: " + p.getFamilyNotes());
+        return parts.isEmpty() ? "profile exists but is mostly empty." : String.join("; ", parts);
+    }
+
+    private List<String> nonNull(String... values) {
+        List<String> out = new ArrayList<>();
+        for (String v : values) if (v != null && !v.isBlank()) out.add(v);
+        return out;
+    }
+
     private String externalContext(Long userId) {
         Report week = reportsService.weekly(userId, null);
         Report day = reportsService.daily(userId, null);
         String plans = planMyDay(userId);
         if (plans.length() > 2200) plans = plans.substring(0, 2200) + "…";
         StringBuilder sb = new StringBuilder();
+        sb.append("Owner personal profile: ").append(profileContext(userId)).append("\n");
         sb.append("Today summary: ").append(day.highlights().stream().limit(3).collect(Collectors.joining(" "))).append("\n");
         sb.append("Last 7 days metrics: tasks completed ").append(week.tasks().completed()).append(", open ").append(week.tasks().openNow())
                 .append(", overdue ").append(week.tasks().overdueNow()).append("; habit consistency ").append(week.habits().consistencyPct())

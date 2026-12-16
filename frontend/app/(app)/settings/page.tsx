@@ -26,7 +26,7 @@ import { fmtDateTime, isoDate } from '@/lib/format';
 import { Card, Empty, ErrorBox, PageHeader, Skeleton, StatusBadge, Switch, Tabs } from '@/components/ui';
 
 type AnyRec = Record<string, any>;
-type TabKey = 'profile' | 'preferences' | 'notifications' | 'ai' | 'security' | 'account';
+type TabKey = 'profile' | 'personal' | 'preferences' | 'notifications' | 'ai' | 'security' | 'account';
 
 const TIMEZONES = [
   'Asia/Dhaka', 'Asia/Kolkata', 'Asia/Karachi', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Singapore', 'Asia/Kuala_Lumpur',
@@ -49,6 +49,7 @@ export default function SettingsPage() {
         onChange={setTab}
         tabs={[
           { value: 'profile', label: 'Profile' },
+          { value: 'personal', label: 'Personal profile' },
           { value: 'preferences', label: 'Preferences' },
           { value: 'notifications', label: 'Notifications' },
           { value: 'ai', label: 'AI & integrations' },
@@ -58,11 +59,12 @@ export default function SettingsPage() {
       />
 
       <div className="mt-4">
-        {!prefs && tab !== 'profile' && tab !== 'security' && tab !== 'account' ? (
+        {!prefs && tab !== 'profile' && tab !== 'personal' && tab !== 'security' && tab !== 'account' ? (
           <Card><Skeleton rows={5} /></Card>
         ) : (
           <>
             {tab === 'profile' && <ProfileTab onSaved={refresh} />}
+            {tab === 'personal' && <PersonalProfileTab />}
             {tab === 'preferences' && prefs && <PreferencesTab prefs={prefs} onSave={updatePrefs} />}
             {tab === 'notifications' && prefs && <NotificationsTab prefs={prefs} onSave={updatePrefs} />}
             {tab === 'ai' && prefs && <AiTab prefs={prefs} onSave={updatePrefs} />}
@@ -186,6 +188,233 @@ function ProfileTab({ onSaved }: { onSaved: () => Promise<void> }) {
           Your password and account deletion are managed under the Security and Data &amp; account tabs.
         </p>
       </Card>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------- Central personal profile */
+
+type ProfileFieldType = 'text' | 'date' | 'number' | 'select' | 'textarea' | 'boolean';
+type ProfileField = { key: string; label: string; type?: ProfileFieldType; placeholder?: string; options?: string[]; hint?: string; span?: 1 | 2 };
+type ProfileSection = { title: string; description?: string; fields: ProfileField[] };
+
+const PROFILE_SECTIONS: ProfileSection[] = [
+  {
+    title: 'Identity & contact',
+    fields: [
+      { key: 'preferredName', label: 'Preferred name', placeholder: 'Hredoy' },
+      { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+      { key: 'gender', label: 'Gender', type: 'select', options: ['Male', 'Female', 'Other'] },
+      { key: 'bloodGroup', label: 'Blood group', type: 'select', options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] },
+      { key: 'nationality', label: 'Nationality', placeholder: 'Bangladeshi' },
+      { key: 'country', label: 'Country', placeholder: 'Bangladesh' },
+      { key: 'city', label: 'City', placeholder: 'Rangpur' },
+      { key: 'phone', label: 'Phone', placeholder: '+880…' },
+      { key: 'emergencyContact', label: 'Emergency contact' },
+      { key: 'presentAddress', label: 'Present address', span: 2 },
+      { key: 'permanentAddress', label: 'Permanent address', span: 2 },
+      { key: 'bio', label: 'Short bio', type: 'textarea', span: 2 },
+    ],
+  },
+  {
+    title: 'Family',
+    fields: [
+      { key: 'fatherName', label: "Father's name" },
+      { key: 'fatherPhone', label: "Father's phone" },
+      { key: 'motherName', label: "Mother's name" },
+      { key: 'motherPhone', label: "Mother's phone" },
+      { key: 'siblingName', label: 'Sibling name' },
+      { key: 'siblingBirthDate', label: 'Sibling birthday', type: 'date' },
+      { key: 'familyNotes', label: 'Family notes', type: 'textarea', span: 2 },
+    ],
+  },
+  {
+    title: 'Education',
+    description: 'Subjects, chapters and results live in Academic Management. This block is your academic identity.',
+    fields: [
+      { key: 'institution', label: 'Institution', placeholder: 'Rangpur Polytechnic Institute' },
+      { key: 'department', label: 'Department', placeholder: 'Computer Science & Technology (CST)' },
+      { key: 'technologyCode', label: 'Technology code', placeholder: '85' },
+      { key: 'semester', label: 'Current semester', placeholder: '3rd Semester' },
+      { key: 'shift', label: 'Shift', placeholder: '1st Shift' },
+      { key: 'admissionYear', label: 'Admission year', type: 'number' },
+      { key: 'expectedGraduation', label: 'Expected graduation', type: 'number' },
+      { key: 'targetGpa', label: 'Target GPA', type: 'number' },
+      { key: 'sscInstitution', label: 'SSC institution' },
+      { key: 'sscGroup', label: 'SSC group', placeholder: 'Science' },
+      { key: 'sscGpa', label: 'SSC GPA', type: 'number', hint: 'Leave empty if documents disagree and the value is not verified.' },
+      { key: 'academicNotes', label: 'Academic notes', type: 'textarea', span: 2 },
+    ],
+  },
+  {
+    title: 'Career & social profiles',
+    fields: [
+      { key: 'employmentStatus', label: 'Employment status', placeholder: 'Student / Unemployed' },
+      { key: 'currentPosition', label: 'Current position' },
+      { key: 'currentCompany', label: 'Current company' },
+      { key: 'careerGoal', label: 'Career goal', placeholder: 'Junior DevOps Engineer' },
+      { key: 'portfolioUrl', label: 'Portfolio URL' },
+      { key: 'linkedinUrl', label: 'LinkedIn URL' },
+      { key: 'facebookUrl', label: 'Facebook URL' },
+      { key: 'instagramUrl', label: 'Instagram URL' },
+    ],
+  },
+  {
+    title: 'Health & fitness',
+    description: 'General wellness information only - LIFORA never provides medical diagnosis.',
+    fields: [
+      { key: 'heightCm', label: 'Height (cm)', type: 'number' },
+      { key: 'weightKg', label: 'Weight (kg)', type: 'number' },
+      { key: 'targetWeightKg', label: 'Target weight (kg)', type: 'number' },
+      { key: 'allergies', label: 'Food allergies', placeholder: 'None reported' },
+      { key: 'fitnessGoal', label: 'Fitness goal', span: 2 },
+    ],
+  },
+  {
+    title: 'Prayer & daily rhythm',
+    fields: [
+      { key: 'prayerCity', label: 'Prayer city', placeholder: 'Rangpur' },
+      { key: 'prayerCountry', label: 'Prayer country', placeholder: 'Bangladesh' },
+      { key: 'prayerMethod', label: 'Prayer calculation method', type: 'number', hint: 'Optional provider method number; leave empty to use the default.' },
+      { key: 'wakeBeforeFajrMinutes', label: 'Wake before Fajr (minutes)', type: 'number' },
+      { key: 'prayerRemindersEnabled', label: 'Prayer reminders', type: 'boolean' },
+    ],
+  },
+  {
+    title: 'Money & purpose',
+    fields: [
+      { key: 'monthlyBudgetBdt', label: 'Monthly budget (BDT)', type: 'number' },
+      { key: 'financialNotes', label: 'Financial situation notes', type: 'textarea', span: 2 },
+      { key: 'lifeMission', label: 'Life mission', type: 'textarea', span: 2 },
+      { key: 'relationshipNotes', label: 'Important relationships (only what you choose to record)', type: 'textarea', span: 2 },
+    ],
+  },
+];
+
+function PersonalProfileTab() {
+  const toast = useToast();
+  const [data, setData] = useState<AnyRec | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await get<AnyRec>('/api/v1/profile'));
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const set = (key: string, value: unknown) => setData((d) => (d ? { ...d, [key]: value } : d));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const body: AnyRec = { ...data };
+      delete body.id;
+      delete body.userId;
+      delete body.createdAt;
+      delete body.updatedAt;
+      const saved = await put<AnyRec>('/api/v1/profile', body);
+      setData(saved);
+      toast.success('Personal profile saved');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Card>
+        <div className="flex items-start gap-2.5">
+          <UserIcon size={16} className="mt-0.5 shrink-0 text-accent" />
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Your centralized personal profile</h3>
+            <p className="mt-0.5 text-xs text-muted">
+              One private record shared with the modules and the AI assistant. Only fill in what you know to be true - leave a field
+              empty rather than guessing. The profile is included in your data export and deleted with your account.
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      {error && (
+        <div className="rounded border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <Card><Skeleton rows={8} /></Card>
+      ) : data ? (
+        <>
+          {PROFILE_SECTIONS.map((section) => (
+            <Card key={section.title} title={section.title}>
+              {section.description && <p className="mb-3 text-xs text-muted">{section.description}</p>}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {section.fields.map((f) => {
+                  const id = `pp-${f.key}`;
+                  const value = data[f.key];
+                  return (
+                    <div key={f.key} className={f.span === 2 ? 'sm:col-span-2' : ''}>
+                      <label className="label" htmlFor={id}>{f.label}</label>
+                      {f.type === 'textarea' ? (
+                        <textarea id={id} className="input" rows={3} value={value ?? ''} onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
+                      ) : f.type === 'select' ? (
+                        <select id={id} className="input" value={value ?? ''} onChange={(e) => set(f.key, e.target.value || null)}>
+                          <option value="">Not set</option>
+                          {(f.options || []).map((o) => (
+                            <option key={o} value={o}>{o}</option>
+                          ))}
+                        </select>
+                      ) : f.type === 'boolean' ? (
+                        <div className="flex h-9 items-center rounded-md border border-line bg-canvas/40 px-3">
+                          <Switch checked={Boolean(value)} onChange={(v) => set(f.key, v)} label={<span className="text-sm text-ink">{value ? 'Enabled' : 'Disabled'}</span>} />
+                        </div>
+                      ) : (
+                        <input
+                          id={id}
+                          className="input"
+                          type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
+                          step={f.type === 'number' ? 'any' : undefined}
+                          value={value ?? ''}
+                          onChange={(e) => {
+                            if (f.type === 'number') set(f.key, e.target.value === '' ? null : Number(e.target.value));
+                            else set(f.key, e.target.value);
+                          }}
+                          placeholder={f.placeholder}
+                        />
+                      )}
+                      {f.hint && <p className="mt-1 text-2xs text-muted">{f.hint}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          ))}
+          <div className="flex justify-end">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              <Save size={14} /> {saving ? 'Saving…' : 'Save personal profile'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <Card><ErrorBox message={error || 'Could not load your profile'} onRetry={load} /></Card>
+      )}
     </form>
   );
 }
