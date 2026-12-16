@@ -184,6 +184,10 @@ public class PersonalProfile implements OwnedEntity {
     private Integer prayerMethod;
 
     @Min(0)
+    @Max(1)
+    private Integer prayerAsrSchool;
+
+    @Min(0)
     @Max(180)
     private Integer wakeBeforeFajrMinutes;
 

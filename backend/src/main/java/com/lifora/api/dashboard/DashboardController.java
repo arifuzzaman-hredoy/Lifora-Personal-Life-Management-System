@@ -198,6 +198,7 @@ public class DashboardController {
                 widget("english", "English & reading", "Reading and practice momentum"),
                 widget("goals", "Goals", "Active goals and progress"),
                 widget("reminders", "Notifications", "Latest reminders and alerts"),
+                widget("prayer", "Prayer times", "Today's prayer schedule for your city with the next prayer"),
                 widget("summary", "Daily summary", "Real metrics and highlights for today"));
     }
 

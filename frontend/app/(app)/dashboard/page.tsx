@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Circle,
+  Clock,
   Droplets,
   GraduationCap,
   ListChecks,
@@ -732,6 +733,8 @@ function Widget({
     );
   }
 
+  if (id === 'prayer') return <PrayerWidget />;
+
   if (id === 'reminders') {
     const items: AnyRec[] = data.recentNotifications || [];
     return (
@@ -815,6 +818,55 @@ function Widget({
   return (
     <Card title={humanize(id)}>
       <p className="text-sm text-muted">This widget is not available in this version.</p>
+    </Card>
+  );
+}
+
+function PrayerWidget() {
+  const { data, loading, error, reload } = useApi<AnyRec>('/api/v1/prayer-times', []);
+  const names = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+  const timings: AnyRec = data?.timings || {};
+  return (
+    <Card
+      title={<span className="flex items-center gap-1.5"><Clock size={15} className="text-accent" /> Prayer times</span>}
+      action={data?.city ? <span className="text-2xs text-subtle">{data.city}</span> : undefined}
+    >
+      {loading && !data ? (
+        <Loading label="Loading prayer times…" />
+      ) : error && !data ? (
+        <ErrorBox message={error} onRetry={() => reload()} />
+      ) : !data ? null : !data.available ? (
+        <p className="text-sm text-muted">{data.error || 'Prayer times are unavailable right now.'}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {names.filter((n) => timings[n]).map((n) => {
+              const isNext = typeof data.nextPrayer === 'string' && data.nextPrayer.startsWith(n);
+              return (
+                <div
+                  key={n}
+                  className={`flex items-center justify-between rounded px-1.5 py-1 text-sm ${isNext ? 'bg-accent-soft font-medium text-accent-ink' : ''}`}
+                >
+                  <span className={n === 'Sunrise' ? 'text-muted' : ''}>{n}</span>
+                  <span className="tabular-nums">{fmtTime12(timings[n])}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 border-t border-line pt-2 text-xs text-muted">
+            Next: <span className="font-medium text-ink">{data.nextPrayer}</span> at {fmtTime12(data.nextPrayerTime)}
+            {data.minutesUntilNext !== null && data.minutesUntilNext !== undefined ? ` (in ${data.minutesUntilNext} min)` : ''}
+            {data.wakeUpTime && (
+              <div className="mt-0.5">
+                Recommended wake-up: <span className="font-medium text-ink">{fmtTime12(data.wakeUpTime)}</span> before Fajr
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      <p className="mt-2 text-2xs text-subtle">
+        {data?.source || 'Aladhan API'} · {data?.methodName || 'provider default method'} · Asr: {data?.asrSchool === 0 ? 'Shafi' : 'Hanafi'}
+      </p>
     </Card>
   );
 }

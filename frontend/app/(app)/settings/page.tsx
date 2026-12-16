@@ -276,6 +276,7 @@ const PROFILE_SECTIONS: ProfileSection[] = [
       { key: 'prayerCity', label: 'Prayer city', placeholder: 'Rangpur' },
       { key: 'prayerCountry', label: 'Prayer country', placeholder: 'Bangladesh' },
       { key: 'prayerMethod', label: 'Prayer calculation method', type: 'number', hint: 'Optional provider method number; leave empty to use the default.' },
+      { key: 'prayerAsrSchool', label: 'Asr calculation', type: 'number', hint: '0 = Shafi (standard), 1 = Hanafi. Used by the prayer-time provider.' },
       { key: 'wakeBeforeFajrMinutes', label: 'Wake before Fajr (minutes)', type: 'number' },
       { key: 'prayerRemindersEnabled', label: 'Prayer reminders', type: 'boolean' },
     ],
