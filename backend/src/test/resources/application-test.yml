@@ -1,0 +1,47 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:lifora_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;NON_KEYWORDS=MONTH,YEAR,DAY,VALUE,KEY;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mail:
+    host: localhost
+
+lifora:
+  jwt-secret: lifora-test-secret-key-that-is-long-enough-for-hs256-0123456789
+  jwt-expiration-days: 7
+  cookie-secure: false
+  frontend-url: http://localhost:3000
+  registration-enabled: true
+  cors-origins: http://localhost:3000,http://127.0.0.1:3000
+  automation-poll-ms: 3600000
+  automation-initial-delay-ms: 3600000
+  notification-poll-ms: 3600000
+  notification-initial-delay-ms: 3600000
+  reminder-initial-delay-ms: 3600000
+  ai:
+    enabled: false
+    base-url: ""
+  vapid:
+    public-key: ""
+    private-key: ""
+  telegram:
+    bot-token: ""
+  mail:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.lifora: WARN
+    org.flywaydb: WARN
