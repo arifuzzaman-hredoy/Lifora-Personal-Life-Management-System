@@ -110,6 +110,12 @@
             <artifactId>jose4j</artifactId>
             <version>0.7.9</version>
         </dependency>
+        <!-- web-push 5.x needs BouncyCastle at runtime to build the VAPID push service -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.80</version>
+        </dependency>
 
         <dependency>
             <groupId>net.logstash.logback</groupId>
