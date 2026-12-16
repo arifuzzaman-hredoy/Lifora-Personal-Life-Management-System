@@ -40,3 +40,7 @@ tmp/
 playwright-report/
 test-results/
 screenshots/tmp/
+
+# Local tooling artifacts
+.VSCodeCounter/
+.cloudflare/
