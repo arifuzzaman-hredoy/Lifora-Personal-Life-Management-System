@@ -16,7 +16,8 @@ describe('phrase dictionary translator', () => {
     expect(hasPhrase('Add task')).toBe(true);
     const out = translateUiText('12m ago', 'bn');
     expect(out).toBe('12 মিনিট আগে');
-    expect(translateUiText('Delete Budget', 'bn')).toBe('মুছুন Budget');
+    expect(translateUiText('Delete Budget', 'bn')).toBe('মুছুন বাজেট');
+    expect(translateUiText('Enable Fajr reminder', 'bn')).toBe('ফজর রিমাইন্ডার চালু করুন');
   });
 
   it('leaves unknown text, pure symbols and Bangla text unchanged', () => {

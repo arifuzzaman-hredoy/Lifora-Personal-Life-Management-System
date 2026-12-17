@@ -291,8 +291,8 @@ function OverviewTab({ version }: { version: number }) {
                   </div>
                   <Progress value={s.progressPercent || 0} className="mt-2" />
                   <div className="mt-1 flex flex-wrap justify-between gap-2 text-2xs text-muted">
-                    <span>{s.chaptersCompleted} of {s.chaptersTotal} chapters done{s.chaptersInProgress ? ` · ${s.chaptersInProgress} in progress` : ''}</span>
-                    <span>{s.completedHours ?? 0} / {s.estimatedHours ?? 0} est. hours</span>
+                    <span>{`${s.chaptersCompleted} of ${s.chaptersTotal} chapters done${s.chaptersInProgress ? ` · ${s.chaptersInProgress} in progress` : ''}`}</span>
+                    <span>{`${s.completedHours ?? 0} / ${s.estimatedHours ?? 0} est. hours`}</span>
                   </div>
                 </li>
               ))}

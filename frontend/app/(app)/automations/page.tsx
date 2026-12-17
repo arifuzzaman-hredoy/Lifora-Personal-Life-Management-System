@@ -440,7 +440,7 @@ export default function AutomationsPage() {
                         <div>Next: {r.nextRunAt ? fmtDateTime(r.nextRunAt) : '—'}</div>
                       </td>
                       <td>
-                        <Switch checked={Boolean(r.enabled)} onChange={() => toggle(r)} disabled={busyId === r.id} label={<span className="sr-only">Enable {r.name}</span>} />
+                        <Switch checked={Boolean(r.enabled)} onChange={() => toggle(r)} disabled={busyId === r.id} label={<span className="sr-only">{`Enable ${r.name}`}</span>} />
                       </td>
                       <td className="whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-0.5">

@@ -277,7 +277,7 @@ export function ResourceManager<T extends Record<string, any>>({
             )}
           </div>
           <div className="flex items-center gap-2">
-            {data && <span className="text-2xs tabular-nums text-subtle">{rows.length} record{rows.length === 1 ? '' : 's'}</span>}
+            {data && <span className="text-2xs tabular-nums text-subtle">{`${rows.length} ${rows.length === 1 ? 'record' : 'records'}`}</span>}
             {!hideCreate && (
               <button className="btn btn-primary btn-sm" onClick={openCreate}>
                 <Plus size={14} /> {createLabelFor ? createLabelFor(createLabel) : createLabel}

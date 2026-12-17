@@ -37,9 +37,18 @@ for (const [key, value] of Object.entries(phraseDictionary)) {
 // Longer literal templates first so specific sentences win over generic ones.
 templates.sort((a, b) => b.regex.source.length - a.regex.source.length);
 
+function directTranslation(text: string): string | undefined {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return undefined;
+  return exact.get(normalized) ?? lower.get(normalized.toLowerCase());
+}
+
 function applyTemplate(translation: string, groups: string[]): string {
   let i = 0;
-  return translation.replace(/\{x\}/g, () => (i < groups.length ? groups[i++] : ''));
+  return translation.replace(/\{x\}/g, () => {
+    const group = i < groups.length ? groups[i++] : '';
+    return directTranslation(group) ?? group;
+  });
 }
 
 /** Translates a single UI string. Returns the input unchanged for English or unknown phrases. */

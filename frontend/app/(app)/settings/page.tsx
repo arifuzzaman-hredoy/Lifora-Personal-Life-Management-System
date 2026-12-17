@@ -890,7 +890,7 @@ function PrayerRemindersCard() {
             return (
               <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="flex items-center gap-2">
-                  <Switch checked={enabled} onChange={(v) => save(key, v ? 10 : null)} disabled={savingKey !== null} label={<span className="sr-only">Enable {label} reminder</span>} />
+                  <Switch checked={enabled} onChange={(v) => save(key, v ? 10 : null)} disabled={savingKey !== null} label={<span className="sr-only">{`Enable ${label} reminder`}</span>} />
                   <span className="text-sm font-medium text-ink">{label}</span>
                 </div>
                 <div className="flex items-center gap-2">
