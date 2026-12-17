@@ -112,11 +112,23 @@ public class WebPushService {
                 log.info("Web push subscription id={} is expired (HTTP {})", sub.getId(), status);
                 return SendOutcome.GONE;
             }
-            log.warn("Web push failed for subscription id={} with HTTP {}", sub.getId(), status);
+            log.warn("Web push failed for subscription id={} with HTTP {} ({})", sub.getId(), status, responseDetail(response));
             return SendOutcome.FAILED;
         } catch (Exception e) {
             log.warn("Web push delivery failed for subscription id={}: {}", sub.getId(), e.getClass().getSimpleName());
             return SendOutcome.FAILED;
+        }
+    }
+
+    /** Short, content-free description of a push service error response for diagnostics. */
+    private static String responseDetail(HttpResponse response) {
+        try {
+            if (response.getEntity() == null) return response.getStatusLine().getReasonPhrase();
+            String text = org.apache.http.util.EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8).trim();
+            if (text.isEmpty()) return response.getStatusLine().getReasonPhrase();
+            return text.length() > 160 ? text.substring(0, 160) : text;
+        } catch (Exception e) {
+            return response.getStatusLine().getReasonPhrase();
         }
     }
 
