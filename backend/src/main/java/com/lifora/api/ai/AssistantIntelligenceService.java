@@ -96,7 +96,7 @@ public class AssistantIntelligenceService {
 
     private int requestedCount(String text) {
         String normalized = normalizeDigits(text);
-        Matcher m = Pattern.compile("(\\d{1,3})\\s*(?:টি|ta|ta memory|memor|মেমোরি|স্মৃতি)|(?:memor|মেমোরি).{0,10}(\\d{1,3})", Pattern.CASE_INSENSITIVE).matcher(normalized);
+        Matcher m = Pattern.compile("(?<!\\d)(\\d{1,3})(?!\\d)\\s*(?:টি|ta|ta memory|memor|মেমোরি|স্মৃতি)|(?:memor|মেমোরি).{0,10}?(?<!\\d)(\\d{1,3})(?!\\d)", Pattern.CASE_INSENSITIVE).matcher(normalized);
         if (m.find()) {
             String value = m.group(1) != null ? m.group(1) : m.group(2);
             return Math.max(1, Math.min(50, Integer.parseInt(value)));
