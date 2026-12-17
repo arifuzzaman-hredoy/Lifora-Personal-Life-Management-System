@@ -26,6 +26,7 @@ import { useToast } from '@/lib/toast';
 import { useConfirm } from '@/lib/confirm';
 import { fmtDateTime, isoDate } from '@/lib/format';
 import { Card, Empty, ErrorBox, Modal, PageHeader, Skeleton, StatusBadge, Switch, Tabs } from '@/components/ui';
+import { AiProviderSettings } from '@/components/ai-provider-settings';
 
 type AnyRec = Record<string, any>;
 type TabKey = 'profile' | 'personal' | 'preferences' | 'notifications' | 'ai' | 'security' | 'account';
@@ -976,9 +977,11 @@ function AiTab({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      {error && <div className="rounded border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div>}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+    <div className="space-y-4">
+      <AiProviderSettings />
+      <form onSubmit={submit} className="space-y-4">
+        {error && <div className="rounded border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div>}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
         <Card title={<span className="flex items-center gap-1.5"><Bot size={15} /> AI Personal Assistant</span>}>
           <div className="flex items-start justify-between gap-3 rounded-md border border-line bg-canvas/40 px-3 py-2.5">
             <div>
@@ -1048,7 +1051,8 @@ function AiTab({
       </div>
 
       <MemoryCard />
-    </form>
+      </form>
+    </div>
   );
 }
 
@@ -1059,10 +1063,12 @@ function MemoryCard() {
   const [error, setError] = useState<string | null>(null);
   const [content, setContent] = useState('');
   const [category, setCategory] = useState('');
+  const [importance, setImportance] = useState('3');
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<AnyRec | null>(null);
   const [editContent, setEditContent] = useState('');
   const [editCategory, setEditCategory] = useState('');
+  const [editImportance, setEditImportance] = useState('3');
 
   const load = useCallback(async () => {
     try {
@@ -1080,9 +1086,10 @@ function MemoryCard() {
     if (!content.trim()) return;
     setSaving(true);
     try {
-      await post('/api/v1/ai/memories', { content: content.trim(), category: category.trim() || 'GENERAL', source: 'USER', confirmed: true });
+      await post('/api/v1/ai/memories', { content: content.trim(), category: category.trim() || 'GENERAL', importance: Number(importance) || 3, source: 'USER', confirmed: true });
       setContent('');
       setCategory('');
+      setImportance('3');
       toast.success('Memory saved');
       load();
     } catch (e) {
@@ -1096,12 +1103,13 @@ function MemoryCard() {
     setEditing(m);
     setEditContent(m.content || '');
     setEditCategory(m.category || '');
+    setEditImportance(String(m.importance ?? 3));
   };
 
   const saveEdit = async () => {
     if (!editing) return;
     try {
-      await put(`/api/v1/ai/memories/${editing.id}`, { ...editing, content: editContent.trim(), category: editCategory.trim() || 'GENERAL' });
+      await put(`/api/v1/ai/memories/${editing.id}`, { ...editing, content: editContent.trim(), category: editCategory.trim() || 'GENERAL', importance: Number(editImportance) || 3 });
       setEditing(null);
       toast.success('Memory updated');
       load();
@@ -1150,6 +1158,9 @@ function MemoryCard() {
           maxLength={60}
           aria-label="Memory category"
         />
+        <select className="input sm:w-[120px]" value={importance} onChange={(e) => setImportance(e.target.value)} aria-label="Memory importance">
+          {[1, 2, 3, 4, 5].map((n) => <option key={n} value={String(n)}>Importance {n}</option>)}
+        </select>
         <button type="button" className="btn btn-primary" onClick={add} disabled={saving || !content.trim()}>
           {saving ? 'Saving…' : 'Add memory'}
         </button>
@@ -1166,7 +1177,7 @@ function MemoryCard() {
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-ink">{m.content}</p>
                 <p className="mt-0.5 text-2xs text-subtle">
-                  {m.category || 'GENERAL'} · {m.source || 'USER'} · {m.updatedAt ? fmtDateTime(m.updatedAt) : ''}
+                  {m.category || 'GENERAL'} · importance {m.importance ?? 3}/5 · {m.source || 'USER'} · {m.updatedAt ? fmtDateTime(m.updatedAt) : ''}
                 </p>
               </div>
               <div className="flex shrink-0 gap-0.5">
@@ -1200,6 +1211,12 @@ function MemoryCard() {
           <div>
             <label className="label" htmlFor="mem-cat">Category</label>
             <input id="mem-cat" className="input" value={editCategory} onChange={(e) => setEditCategory(e.target.value)} maxLength={60} />
+          </div>
+          <div>
+            <label className="label" htmlFor="mem-imp">Importance</label>
+            <select id="mem-imp" className="input" value={editImportance} onChange={(e) => setEditImportance(e.target.value)}>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={String(n)}>{n} / 5</option>)}
+            </select>
           </div>
         </div>
       </Modal>

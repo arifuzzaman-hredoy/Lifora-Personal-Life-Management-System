@@ -3,6 +3,9 @@ package com.lifora.api.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lifora.api.academic.*;
+import com.lifora.api.ai.provider.AiChatRequest;
+import com.lifora.api.ai.provider.AiGateway;
+import com.lifora.api.ai.provider.AiProviderConfigRepository;
 import com.lifora.api.common.ApiException;
 import com.lifora.api.config.LiforaProperties;
 import com.lifora.api.finance.FinanceDtos.FinanceSummary;
@@ -67,6 +70,8 @@ public class AiService {
     private final StudySessionRepository studySessionRepository;
     private final LiforaProperties properties;
     private final ObjectMapper objectMapper;
+    private final AiGateway aiGateway;
+    private final AiProviderConfigRepository aiProviderConfigRepository;
 
     private static final DateTimeFormatter PRETTY = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
@@ -245,6 +250,21 @@ public class AiService {
         }
 
         UserPreference pref = preferenceService.getOrCreate(userId);
+        boolean hasProviderLibrary = !aiProviderConfigRepository.findByUserIdAndEnabledTrueOrderByPriorityAscIdAsc(userId).isEmpty();
+        if (pref.isAiProviderEnabled() && hasProviderLibrary) {
+            AiGateway.GatewayReply routed = aiGateway.chat(userId, externalMessages(text, history), externalSystemPrompt(userId, text), false, false);
+            if (routed != null && routed.text() != null && !routed.text().isBlank()) {
+                String notice = routed.notices().isEmpty() ? ""
+                        : routed.notices().stream().map(n -> "> " + n).collect(Collectors.joining("\n")) + "\n\n";
+                String providerTag = routed.provider() + "/" + routed.model();
+                return new ProviderReply(notice + routed.text().trim(), providerTag.length() > 40 ? providerTag.substring(0, 40) : providerTag);
+            }
+            if (pref.isAiLocalFallback()) {
+                return new ProviderReply("All configured free AI providers are currently unavailable, so I'm answering from your local LIFORA data:\n\n"
+                        + quickSnapshot(userId) + "\n\n_Local assistant is always available for plans, reports, overdue tasks, rescheduling and task creation._", "local-fallback");
+            }
+            return new ProviderReply("No free AI provider is currently available. Enable local fallback in Settings → AI & integrations or add another provider.", "local");
+        }
         boolean external = pref.isAiProviderEnabled() && properties.getAi().isEnabled()
                 && properties.getAi().getBaseUrl() != null && !properties.getAi().getBaseUrl().isBlank();
         if (external) {
@@ -681,23 +701,13 @@ public class AiService {
         if (baseUrl.endsWith("/v1") || baseUrl.endsWith("/v1/")) endpoint = baseUrl.replaceAll("/$", "") + "/chat/completions";
 
         String model = pref.getAiModel() != null && !pref.getAiModel().isBlank() ? pref.getAiModel().trim() : properties.getAi().getModel();
-        String system = "You are LIFORA, a concise, practical personal productivity assistant for the app's owner. "
-                + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
-                + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
-                + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
-                + "LIFORA context:\n" + externalContext(userId, text);
+        String system = externalSystemPrompt(userId, text);
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", system));
-        List<AiMessage> prior = history.stream().filter(m -> !"user".equals(m.getRole()) || !m.getContent().equals(text)).toList();
-        for (AiMessage m : prior.subList(Math.max(0, prior.size() - 6), prior.size())) {
-            if (Set.of("user", "assistant").contains(m.getRole())) {
-                String content = m.getContent();
-                if (content.length() > 1500) content = content.substring(0, 1500);
-                messages.add(Map.of("role", m.getRole(), "content", content));
-            }
+        for (AiChatRequest.AiChatMessage m : externalMessages(text, history)) {
+            messages.add(Map.of("role", m.role(), "content", m.content()));
         }
-        messages.add(Map.of("role", "user", "content", text));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
@@ -741,6 +751,29 @@ public class AiService {
             return sb.toString();
         }
         return contentNode.asText(null);
+    }
+
+    private String externalSystemPrompt(Long userId, String text) {
+        return "You are LIFORA, a concise, practical personal productivity assistant for the app's owner. "
+                + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
+                + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
+                + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
+                + "LIFORA context:\n" + externalContext(userId, text);
+    }
+
+    /** The whole conversation context that is handed to whichever provider answers. */
+    private List<AiChatRequest.AiChatMessage> externalMessages(String text, List<AiMessage> history) {
+        List<AiChatRequest.AiChatMessage> messages = new ArrayList<>();
+        List<AiMessage> prior = history.stream().filter(m -> !"user".equals(m.getRole()) || !m.getContent().equals(text)).toList();
+        for (AiMessage m : prior.subList(Math.max(0, prior.size() - 6), prior.size())) {
+            if (Set.of("user", "assistant").contains(m.getRole())) {
+                String content = m.getContent();
+                if (content.length() > 1500) content = content.substring(0, 1500);
+                messages.add(new AiChatRequest.AiChatMessage(m.getRole(), content));
+            }
+        }
+        messages.add(new AiChatRequest.AiChatMessage("user", text));
+        return messages;
     }
 
     private String profileContext(Long userId) {
@@ -816,10 +849,12 @@ public class AiService {
         List<AiMemory> ranked = memories.stream()
                 .sorted(Comparator.comparingLong((AiMemory m) -> {
                     String content = m.getContent().toLowerCase(Locale.ROOT);
-                    return tokens.stream().filter(content::contains).count();
+                    long overlap = tokens.stream().filter(content::contains).count();
+                    return overlap * 10L + Math.min(5, Math.max(1, m.getImportance()));
                 }).reversed().thenComparing(AiMemory::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(6).toList();
-        return ranked.stream().map(AiMemory::getContent).collect(Collectors.joining(" | "));
+        return ranked.stream().map(m -> m.getContent() + (m.getCategory() == null || "GENERAL".equals(m.getCategory()) ? "" : " (" + m.getCategory() + ")"))
+                .collect(Collectors.joining(" | "));
     }
 
     private String externalContext(Long userId, String text) {

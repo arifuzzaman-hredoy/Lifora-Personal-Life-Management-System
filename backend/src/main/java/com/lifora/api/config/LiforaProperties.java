@@ -31,6 +31,7 @@ public class LiforaProperties {
         private String baseUrl = "https://text.pollinations.ai/openai";
         private String model = "openai";
         private String apiKey = "";
+        private String encryptionKey = "";
         private int timeoutSeconds = 35;
     }
 

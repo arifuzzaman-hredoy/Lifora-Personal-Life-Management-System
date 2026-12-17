@@ -121,6 +121,37 @@ public class UserPreference implements OwnedEntity {
     @Column(name = "ai_model")
     private String aiModel;
 
+    @Column(name = "ai_auto_provider_switch", nullable = false)
+    private boolean aiAutoProviderSwitch = true;
+
+    @Column(name = "ai_auto_model_switch", nullable = false)
+    private boolean aiAutoModelSwitch = true;
+
+    @Column(name = "ai_free_only", nullable = false)
+    private boolean aiFreeOnly = true;
+
+    @Column(name = "ai_local_fallback", nullable = false)
+    private boolean aiLocalFallback = true;
+
+    @Min(0) @Max(10)
+    @Column(name = "ai_max_retries", nullable = false)
+    private int aiMaxRetries = 2;
+
+    @Min(5) @Max(3600)
+    @Column(name = "ai_cooldown_seconds", nullable = false)
+    private int aiCooldownSeconds = 60;
+
+    @Size(max = 40)
+    @Column(name = "ai_preferred_provider")
+    private String aiPreferredProvider;
+
+    @Column(name = "ai_active_provider_config_id")
+    private Long aiActiveProviderConfigId;
+
+    @Size(max = 200)
+    @Column(name = "ai_active_model")
+    private String aiActiveModel;
+
     @Size(max = 80)
     @Column(name = "github_username")
     private String githubUsername;

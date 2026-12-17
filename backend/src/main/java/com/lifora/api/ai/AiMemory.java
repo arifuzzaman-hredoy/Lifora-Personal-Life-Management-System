@@ -40,6 +40,10 @@ public class AiMemory implements OwnedEntity {
     @Size(max = 40)
     private String source = "USER";
 
+    @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5)
+    @Column(nullable = false)
+    private int importance = 3;
+
     private boolean confirmed = true;
 
     @CreationTimestamp

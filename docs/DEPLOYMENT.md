@@ -33,6 +33,7 @@ Desktop app (Tauri) ─────┘  Bearer token from Windows Credential Man
 | `LIFORA_FRONTEND_URL`, `LIFORA_CORS_ORIGINS` | `https://lifora.oxytumzone.com` |
 | `LIFORA_REGISTRATION_ENABLED` | `false` once the owner account exists |
 | `LIFORA_AI_ENABLED`, `LIFORA_AI_BASE_URL`, `LIFORA_AI_MODEL` | Free OpenAI-compatible provider |
+| `LIFORA_AI_ENCRYPTION_KEY` | Optional 32-byte base64 master key for the AI provider API keys (a sub-key of `LIFORA_JWT_SECRET` is used when unset) |
 | `LIFORA_VAPID_PUBLIC_KEY`, `LIFORA_VAPID_PRIVATE_KEY`, `LIFORA_VAPID_SUBJECT` | Web Push |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=75 -Xss512k` |
 
@@ -52,6 +53,16 @@ Vercel (`lifora-web`) needs `LIFORA_BACKEND_URL=https://lifora-api.onrender.com`
 - Web Push needs the site served over HTTPS and the subscriber to allow notifications in the browser.
 - The owner account is registered in the hosted database; registration is disabled afterwards. Credentials are kept outside the repository.
 - Backups: Neon point-in-time restore remains the primary recovery path; a nightly free `pg_dump` export with an isolated restore verification runs in GitHub Actions (see `docs/BACKUP_RESTORE.md`). Users can also export their data from Settings → Data & account.
+
+## AI provider library
+
+Settings → AI & integrations manages the AI provider library:
+
+- API keys for Gemini, Groq, OpenRouter, NVIDIA NIM, Cloudflare Workers AI and Cohere are encrypted with AES-256-GCM before storage (`LIFORA_AI_ENCRYPTION_KEY`, or a sub-key derived from `LIFORA_JWT_SECRET`), masked in every API response and never logged.
+- Provider priorities decide the automatic order. On quota exhaustion (402/429 quota), rate limiting (429), authentication errors or outages, the provider is put into a quota/cooldown/invalid state and the next eligible provider and model is used; the conversation, memories and tool state are unchanged.
+- Known-paid models are never selected automatically, even with free-only mode off. Free model status comes from provider pricing where exposed (OpenRouter) or from the curated catalog in `AiModelCatalog` with its review date; unknown models cannot be activated in free-only mode.
+- Remaining quota is not fabricated: LIFORA records only real provider error responses, and the UI says when a provider does not expose quota information.
+- If every provider fails, the Local AI Engine answers (when local fallback is enabled).
 
 ## Monitoring & observability
 

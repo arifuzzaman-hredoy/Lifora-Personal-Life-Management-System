@@ -130,6 +130,19 @@ test('profile: edited bio is saved and survives a reload', async ({ page }) => {
   await expect(page.locator('#set-bio')).toHaveValue(bio);
 });
 
+test('AI settings show the provider library, model selection and failover controls', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'AI & integrations' }).click();
+  await expect(page.getByText('AI Provider Library')).toBeVisible();
+  for (const name of ['Google Gemini', 'Groq', 'OpenRouter', 'NVIDIA NIM', 'Cloudflare Workers AI', 'Cohere']) {
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  }
+  await expect(page.getByText('Model selection')).toBeVisible();
+  await expect(page.getByText('Active AI configuration')).toBeVisible();
+  await expect(page.getByText('Usage & limits')).toBeVisible();
+  await expect(page.getByText('Automatic failover')).toBeVisible();
+});
+
 test('mobile: navigation drawer works and the page does not overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');

@@ -34,8 +34,14 @@ public class PreferenceService {
         return pref;
     }
 
-    public UserPreference update(Long userId, UserPreference body) {
-        UserPreference existing = getOrCreate(userId);
+    /** Persists an already validated preference row (used by services that modify routing fields). */
+    public UserPreference save(UserPreference pref) {
+        UserPreference saved = repository.save(pref);
+        cache(saved);
+        return saved;
+    }
+
+    public UserPreference update(Long userId, UserPreference body) {        UserPreference existing = getOrCreate(userId);
         BeanUtils.copyProperties(body, existing, "id", "userId", "updatedAt");
         if (existing.getDashboardWidgets() == null || existing.getDashboardWidgets().isEmpty()) {
             existing.setDashboardWidgets(UserPreference.defaultWidgets());
