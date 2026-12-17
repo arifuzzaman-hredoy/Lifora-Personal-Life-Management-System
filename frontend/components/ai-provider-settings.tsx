@@ -93,10 +93,15 @@ function ProviderLibrary({ providers, onChanged }: { providers: AnyRec[]; onChan
                 </span>
                 <span className="text-subtle">{provider.freeModelCount}/{provider.modelCount} free</span>
               </div>
-              <div className="mt-2.5 flex items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <button className="btn btn-secondary btn-sm" onClick={() => setEditing({ provider, config: (provider.configs || [])[0] || null })}>
                   Configure
                 </button>
+                {provider.configured && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => setEditing({ provider, config: null })}>
+                    Add key
+                  </button>
+                )}
                 <a href={d.docsUrl} target="_blank" rel="noopener noreferrer" className="text-2xs text-accent hover:underline">
                   Docs <ExternalLink size={10} className="inline" />
                 </a>

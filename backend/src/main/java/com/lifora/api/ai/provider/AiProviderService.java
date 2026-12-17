@@ -259,6 +259,14 @@ public class AiProviderService {
             result.put("ok", false);
             result.put("kind", e.getKind().name());
             result.put("message", e.getMessage());
+        } catch (RuntimeException e) {
+            config.setStatus("ERROR");
+            config.setLastError("Unexpected error: " + e.getClass().getSimpleName());
+            config.setLastTestedAt(Instant.now());
+            configRepository.save(config);
+            result.put("ok", false);
+            result.put("kind", "UNKNOWN");
+            result.put("message", "Unexpected error while contacting the provider");
         }
         result.put("config", view(config));
         return result;
