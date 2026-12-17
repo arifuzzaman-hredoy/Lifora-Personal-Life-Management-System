@@ -144,6 +144,18 @@ export default function NotificationsPage() {
     return () => window.removeEventListener('lifora:notifications-changed', onChange);
   }, [load]);
 
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onPush = (event: MessageEvent) => {
+      if (event.data?.type !== 'lifora:push-received') return;
+      window.dispatchEvent(new CustomEvent('lifora:push-received', { detail: event.data.payload }));
+      load(true);
+      announce();
+    };
+    navigator.serviceWorker.addEventListener('message', onPush);
+    return () => navigator.serviceWorker.removeEventListener('message', onPush);
+  }, [load]);
+
   const setRead = async (n: NotificationItem, read: boolean) => {
     setBusyId(n.id);
     try {

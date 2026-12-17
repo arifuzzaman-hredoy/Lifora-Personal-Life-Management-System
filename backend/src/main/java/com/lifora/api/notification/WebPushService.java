@@ -55,8 +55,18 @@ public class WebPushService {
         return isConfigured() ? properties.getVapid().getPublicKey() : null;
     }
 
+    public enum SendOutcome { SENT, GONE, FAILED, DISABLED }
+
     public boolean send(PushSubscription sub, String title, String body, String url) {
-        if (!isConfigured()) return false;
+        return sendWithOutcome(sub, title, body, url) == SendOutcome.SENT;
+    }
+
+    /**
+     * Sends a Web Push message and classifies the result so callers can clean up expired subscriptions
+     * (HTTP 404/410) and log delivery failures without leaking notification content or endpoints.
+     */
+    public SendOutcome sendWithOutcome(PushSubscription sub, String title, String body, String url) {
+        if (!isConfigured()) return SendOutcome.DISABLED;
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("title", title);
@@ -67,11 +77,32 @@ public class WebPushService {
                     sub.getEndpoint(), sub.getP256dh(), sub.getAuth(), json.getBytes(StandardCharsets.UTF_8));
             HttpResponse response = pushService.send(notification);
             int status = response.getStatusLine().getStatusCode();
-            boolean ok = status >= 200 && status < 300;
-            if (!ok) log.warn("Web push failed for subscription id={} with HTTP {}", sub.getId(), status);
-            return ok;
+            if (status >= 200 && status < 300) return SendOutcome.SENT;
+            if (status == 404 || status == 410) {
+                log.info("Web push subscription id={} is expired (HTTP {})", sub.getId(), status);
+                return SendOutcome.GONE;
+            }
+            log.warn("Web push failed for subscription id={} with HTTP {}", sub.getId(), status);
+            return SendOutcome.FAILED;
         } catch (Exception e) {
             log.warn("Web push delivery failed for subscription id={}: {}", sub.getId(), e.getClass().getSimpleName());
+            return SendOutcome.FAILED;
+        }
+    }
+
+    /** Only well-known browser push services are accepted, preventing outbound requests to arbitrary hosts. */
+    public static boolean isAllowedEndpoint(String endpoint) {
+        if (endpoint == null || endpoint.isBlank() || endpoint.length() > 990) return false;
+        try {
+            java.net.URI uri = java.net.URI.create(endpoint.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) return false;
+            String host = uri.getHost().toLowerCase(java.util.Locale.ROOT);
+            return host.equals("fcm.googleapis.com")
+                    || host.endsWith(".push.services.mozilla.com")
+                    || host.endsWith(".push.apple.com")
+                    || host.endsWith(".notify.windows.com")
+                    || host.endsWith(".notify.windows.com.cn");
+        } catch (IllegalArgumentException e) {
             return false;
         }
     }

@@ -13,13 +13,19 @@ self.addEventListener('push', (event) => {
     if (event.data) payload.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'LIFORA', {
-      body: payload.body || '',
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      tag: payload.tag || undefined,
-      data: { url: payload.url || '/notifications' },
-    }),
+    (async () => {
+      await self.registration.showNotification(payload.title || 'LIFORA', {
+        body: payload.body || '',
+        icon: '/icon.svg',
+        badge: '/icon.svg',
+        tag: payload.tag || undefined,
+        data: { url: payload.url || '/notifications' },
+      });
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clients) {
+        client.postMessage({ type: 'lifora:push-received', payload });
+      }
+    })(),
   );
 });
 

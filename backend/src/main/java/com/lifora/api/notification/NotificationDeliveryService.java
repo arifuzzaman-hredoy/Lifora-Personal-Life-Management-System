@@ -72,10 +72,26 @@ public class NotificationDeliveryService {
 
         if (pref.isWebPushEnabled() && webPushService.isConfigured()) {
             boolean any = false;
+            int failed = 0;
+            int expired = 0;
             for (PushSubscription sub : pushSubscriptionRepository.findByUserId(notification.getUserId())) {
-                if (webPushService.send(sub, notification.getTitle(), notification.getMessage(), notification.getActionUrl())) any = true;
+                WebPushService.SendOutcome outcome = webPushService.sendWithOutcome(sub, notification.getTitle(), notification.getMessage(), notification.getActionUrl());
+                if (outcome == WebPushService.SendOutcome.SENT) {
+                    any = true;
+                } else if (outcome == WebPushService.SendOutcome.GONE) {
+                    pushSubscriptionRepository.delete(sub);
+                    expired++;
+                } else if (outcome == WebPushService.SendOutcome.FAILED) {
+                    failed++;
+                }
             }
             if (any) notification.setWebPushSentAt(now);
+            if (failed > 0) {
+                log.warn("Web push delivery failure notificationId={} failedSubscriptions={}", notification.getId(), failed);
+            }
+            if (expired > 0) {
+                log.info("Removed expired web push subscriptions notificationId={} expiredSubscriptions={}", notification.getId(), expired);
+            }
         }
         if (pref.isTelegramEnabled() && telegramService.isConfigured()) {
             String chatId = pref.getTelegramChatId() != null && !pref.getTelegramChatId().isBlank() ? pref.getTelegramChatId() : null;

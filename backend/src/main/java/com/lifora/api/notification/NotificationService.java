@@ -189,11 +189,26 @@ class NotificationController {
     @PostMapping("/push/subscribe")
     @Transactional
     public java.util.Map<String, Object> subscribe(@Valid @RequestBody SubscriptionRequest req, @AuthenticationPrincipal AuthUser user) {
-        PushSubscription sub = pushRepository.findByEndpoint(req.endpoint()).orElseGet(PushSubscription::new);
+        String endpoint = req.endpoint().trim();
+        if (!WebPushService.isAllowedEndpoint(endpoint)) {
+            throw ApiException.badRequest("Push endpoint must be a valid HTTPS browser push service URL");
+        }
+        try {
+            byte[] p256dh = java.util.Base64.getUrlDecoder().decode(req.p256dh().trim());
+            byte[] auth = java.util.Base64.getUrlDecoder().decode(req.auth().trim());
+            if (p256dh.length != 65 || auth.length < 16) throw ApiException.badRequest("Invalid push subscription keys");
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("Invalid push subscription keys");
+        }
+        PushSubscription sub = pushRepository.findByEndpoint(endpoint).orElse(null);
+        if (sub != null && !sub.getUserId().equals(user.id())) {
+            throw ApiException.conflict("This browser push subscription belongs to another account");
+        }
+        if (sub == null) sub = new PushSubscription();
         sub.setUserId(user.id());
-        sub.setEndpoint(req.endpoint());
-        sub.setP256dh(req.p256dh());
-        sub.setAuth(req.auth());
+        sub.setEndpoint(endpoint);
+        sub.setP256dh(req.p256dh().trim());
+        sub.setAuth(req.auth().trim());
         sub.setUserAgent(req.userAgent());
         pushRepository.save(sub);
         return java.util.Map.of("subscribed", true);
@@ -202,10 +217,13 @@ class NotificationController {
     @PostMapping("/push/unsubscribe")
     @Transactional
     public java.util.Map<String, Object> unsubscribe(@Valid @RequestBody UnsubscribeRequest req, @AuthenticationPrincipal AuthUser user) {
-        pushRepository.findByEndpoint(req.endpoint()).ifPresent(sub -> {
-            if (sub.getUserId().equals(user.id())) pushRepository.delete(sub);
-        });
-        return java.util.Map.of("unsubscribed", true);
+        boolean removed = false;
+        java.util.Optional<PushSubscription> found = pushRepository.findByEndpoint(req.endpoint().trim());
+        if (found.isPresent() && found.get().getUserId().equals(user.id())) {
+            pushRepository.delete(found.get());
+            removed = true;
+        }
+        return java.util.Map.of("unsubscribed", removed);
     }
 
     // --- Integration status for settings ---
