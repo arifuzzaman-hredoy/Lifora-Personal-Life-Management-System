@@ -29,6 +29,7 @@ public class WebPushService {
     private final LiforaProperties properties;
     private final ObjectMapper objectMapper;
     private PushService pushService;
+    private String effectivePublicKey;
 
     @PostConstruct
     void init() {
@@ -36,10 +37,18 @@ public class WebPushService {
         String priv = properties.getVapid().getPrivateKey();
         if (pub != null && !pub.isBlank() && priv != null && !priv.isBlank()) {
             try {
-                pushService = new PushService(pub.trim(), priv.trim(), properties.getVapid().getSubject());
+                // The public key served to browsers must belong to the private key used to sign VAPID
+                // JWTs, otherwise the browser push service rejects every delivery with HTTP 403.
+                String derived = derivePublicKey(priv.trim());
+                if (!pub.trim().equals(derived)) {
+                    log.warn("Configured VAPID public key does not match the private key; serving the public key derived from the private key");
+                }
+                effectivePublicKey = derived;
+                pushService = new PushService(derived, priv.trim(), properties.getVapid().getSubject());
                 log.info("Web Push enabled with VAPID keys");
             } catch (Throwable e) {
                 pushService = null;
+                effectivePublicKey = null;
                 log.warn("Web Push disabled: could not initialise VAPID push service ({})", e.getClass().getSimpleName());
             }
         } else {
@@ -52,7 +61,28 @@ public class WebPushService {
     }
 
     public String getPublicKey() {
-        return isConfigured() ? properties.getVapid().getPublicKey() : null;
+        return isConfigured() ? effectivePublicKey : null;
+    }
+
+    /** Derives the uncompressed P-256 public key (base64url) from a base64url-encoded private key. */
+    static String derivePublicKey(String privateKeyBase64Url) throws Exception {
+        byte[] raw = java.util.Base64.getUrlDecoder().decode(privateKeyBase64Url);
+        java.math.BigInteger s = new java.math.BigInteger(1, raw);
+        org.bouncycastle.jce.spec.ECNamedCurveParameterSpec params = org.bouncycastle.jce.ECNamedCurveTable.getParameterSpec("prime256v1");
+        org.bouncycastle.math.ec.ECPoint q = params.getG().multiply(s).normalize();
+        if (q.isInfinity()) throw new IllegalArgumentException("Invalid VAPID private key");
+        byte[] uncompressed = new byte[65];
+        uncompressed[0] = 0x04;
+        System.arraycopy(to32(q.getAffineXCoord().getEncoded()), 0, uncompressed, 1, 32);
+        System.arraycopy(to32(q.getAffineYCoord().getEncoded()), 0, uncompressed, 33, 32);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(uncompressed);
+    }
+
+    private static byte[] to32(byte[] value) {
+        byte[] out = new byte[32];
+        if (value.length > 32) System.arraycopy(value, value.length - 32, out, 0, 32);
+        else System.arraycopy(value, 0, out, 32 - value.length, value.length);
+        return out;
     }
 
     public enum SendOutcome { SENT, GONE, FAILED, DISABLED }

@@ -24,18 +24,9 @@ class WebPushServiceTest {
 
     @Test
     void initialisesWhenValidVapidKeysAreConfigured() throws Exception {
-        KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
-        gen.initialize(new ECGenParameterSpec("secp256r1"));
-        KeyPair kp = gen.generateKeyPair();
-        ECPublicKey pub = (ECPublicKey) kp.getPublic();
-        ECPrivateKey priv = (ECPrivateKey) kp.getPrivate();
-        byte[] uncompressed = new byte[65];
-        uncompressed[0] = 0x04;
-        System.arraycopy(to32(pub.getW().getAffineX().toByteArray()), 0, uncompressed, 1, 32);
-        System.arraycopy(to32(pub.getW().getAffineY().toByteArray()), 0, uncompressed, 33, 32);
-        Base64.Encoder enc = Base64.getUrlEncoder().withoutPadding();
-        String pubKey = enc.encodeToString(uncompressed);
-        String privKey = enc.encodeToString(to32(priv.getS().toByteArray()));
+        KeyPair kp = keyPair();
+        String pubKey = publicKey(kp);
+        String privKey = privateKey(kp);
 
         LiforaProperties props = new LiforaProperties();
         props.getVapid().setPublicKey(pubKey);
@@ -50,11 +41,58 @@ class WebPushServiceTest {
     }
 
     @Test
+    void servesThePublicKeyThatBelongsToThePrivateKey() throws Exception {
+        KeyPair signing = keyPair();
+        KeyPair unrelated = keyPair();
+
+        LiforaProperties props = new LiforaProperties();
+        // A mismatched public key makes browser push services reject every delivery with HTTP 403.
+        props.getVapid().setPublicKey(publicKey(unrelated));
+        props.getVapid().setPrivateKey(privateKey(signing));
+
+        WebPushService service = new WebPushService(props, new ObjectMapper());
+        service.init();
+
+        assertTrue(service.isConfigured());
+        assertEquals(publicKey(signing), service.getPublicKey());
+    }
+
+    @Test
     void staysDisabledWithoutKeys() {
         WebPushService service = new WebPushService(new LiforaProperties(), new ObjectMapper());
         service.init();
         assertFalse(service.isConfigured());
         assertNull(service.getPublicKey());
+    }
+
+    @Test
+    void staysDisabledWhenThePrivateKeyIsInvalid() {
+        LiforaProperties props = new LiforaProperties();
+        props.getVapid().setPublicKey("BPublicKey");
+        props.getVapid().setPrivateKey("not-a-valid-key!!");
+        WebPushService service = new WebPushService(props, new ObjectMapper());
+        service.init();
+        assertFalse(service.isConfigured());
+        assertNull(service.getPublicKey());
+    }
+
+    private static KeyPair keyPair() throws Exception {
+        KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
+        gen.initialize(new ECGenParameterSpec("secp256r1"));
+        return gen.generateKeyPair();
+    }
+
+    private static String publicKey(KeyPair kp) {
+        ECPublicKey pub = (ECPublicKey) kp.getPublic();
+        byte[] uncompressed = new byte[65];
+        uncompressed[0] = 0x04;
+        System.arraycopy(to32(pub.getW().getAffineX().toByteArray()), 0, uncompressed, 1, 32);
+        System.arraycopy(to32(pub.getW().getAffineY().toByteArray()), 0, uncompressed, 33, 32);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(uncompressed);
+    }
+
+    private static String privateKey(KeyPair kp) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(to32(((ECPrivateKey) kp.getPrivate()).getS().toByteArray()));
     }
 
     private static byte[] to32(byte[] value) {
