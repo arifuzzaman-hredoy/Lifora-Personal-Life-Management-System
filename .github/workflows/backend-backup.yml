@@ -24,15 +24,19 @@ jobs:
       - name: Dump the LIFORA database
         env:
           DATABASE_URL: ${{ secrets.LIFORA_DATABASE_URL }}
+          DATABASE_USER: ${{ secrets.LIFORA_DATABASE_USER }}
+          DATABASE_PASSWORD: ${{ secrets.LIFORA_DATABASE_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "::error::LIFORA_DATABASE_URL repository secret is not set"
+          if [ -z "${DATABASE_URL:-}" ] || [ -z "${DATABASE_USER:-}" ] || [ -z "${DATABASE_PASSWORD:-}" ]; then
+            echo "::error::LIFORA_DATABASE_URL, LIFORA_DATABASE_USER and LIFORA_DATABASE_PASSWORD repository secrets must be set"
             exit 1
           fi
-          # Neon's pooled endpoint (host contains -pooler) does not support pg_dump; use the direct host.
-          DIRECT_URL="$(printf '%s' "$DATABASE_URL" | sed 's/-pooler//')"
-          pg_dump "$DIRECT_URL" --no-owner --no-privileges --format=custom --file=lifora-backup.dump
+          # The app uses a JDBC URL; pg_dump needs a plain libpq URL. Neon's pooled endpoint
+          # (host contains -pooler) does not support pg_dump, so the direct host is used.
+          DIRECT_URL="${DATABASE_URL#jdbc:}"
+          DIRECT_URL="$(printf '%s' "$DIRECT_URL" | sed 's/-pooler//')"
+          PGPASSWORD="$DATABASE_PASSWORD" pg_dump "$DIRECT_URL" -U "$DATABASE_USER" --no-owner --no-privileges --format=custom --file=lifora-backup.dump
           ls -lh lifora-backup.dump
 
       - name: Restore into an isolated disposable database
