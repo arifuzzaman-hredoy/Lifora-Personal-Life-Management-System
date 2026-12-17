@@ -3,6 +3,39 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, del, get, post, put, setDesktopToken } from './api';
 
+function storedLang(): 'en' | 'bn' | null {
+  try {
+    const v = window.localStorage.getItem('lifora_lang');
+    return v === 'bn' || v === 'en' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keeps the local interface language and the account preference in sync after authentication.
+ * A choice made on this device (e.g. Bangla picked on the login page) is pushed to the account;
+ * a fresh device with no local choice adopts the account preference.
+ */
+async function reconcileLanguage(serverPrefs: Preferences): Promise<Preferences> {
+  if (typeof window === 'undefined') return serverPrefs;
+  const serverLang: 'en' | 'bn' = serverPrefs.interfaceLanguage === 'bn' ? 'bn' : 'en';
+  const local = storedLang();
+  if (!local) {
+    if (typeof document !== 'undefined') document.documentElement.lang = serverLang;
+    window.dispatchEvent(new CustomEvent('lifora:lang', { detail: serverLang }));
+    return serverPrefs;
+  }
+  if (local !== serverLang) {
+    try {
+      return await put<Preferences>('/api/v1/me/preferences', { ...serverPrefs, interfaceLanguage: local });
+    } catch {
+      return serverPrefs;
+    }
+  }
+  return serverPrefs;
+}
+
 export type User = {
   id: number;
   email: string;
@@ -66,8 +99,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const me = await api<{ user: User; preferences: Preferences }>('/api/v1/me', { skipAuthRedirect: true });
+      const prefs = await reconcileLanguage(me.preferences);
       setUser(me.user);
-      setPrefs(me.preferences);
+      setPrefs(prefs);
     } catch {
       setUser(null);
       setPrefs(null);
@@ -86,32 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('lifora:unauthorized', onUnauthorized);
   }, [refresh]);
 
-  // Keep the UI language aligned with the saved preference once logged in.
-  useEffect(() => {
-    if (!prefs) return;
-    try {
-      const current = window.localStorage.getItem('lifora_lang');
-      if (prefs.interfaceLanguage && current !== prefs.interfaceLanguage && (prefs.interfaceLanguage === 'en' || prefs.interfaceLanguage === 'bn')) {
-        window.localStorage.setItem('lifora_lang', prefs.interfaceLanguage);
-        window.dispatchEvent(new CustomEvent('lifora:lang', { detail: prefs.interfaceLanguage }));
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [prefs]);
-
   const login = useCallback(async (email: string, password: string) => {
     const res = await post<{ token: string | null; user: User; preferences: Preferences }>('/api/v1/auth/login', { email, password });
     if (res.token) setDesktopToken(res.token);
     setUser(res.user);
-    setPrefs(res.preferences);
+    setPrefs(await reconcileLanguage(res.preferences));
   }, []);
 
   const register = useCallback(async (fullName: string, email: string, password: string) => {
     const res = await post<{ token: string | null; user: User; preferences: Preferences }>('/api/v1/auth/register', { fullName, email, password });
     if (res.token) setDesktopToken(res.token);
     setUser(res.user);
-    setPrefs(res.preferences);
+    setPrefs(await reconcileLanguage(res.preferences));
   }, []);
 
   const logout = useCallback(async () => {

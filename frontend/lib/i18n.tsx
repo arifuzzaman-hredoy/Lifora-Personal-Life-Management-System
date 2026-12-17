@@ -156,7 +156,15 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }
     const onLang = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail === 'bn' || detail === 'en') setLangState(detail);
+      if (detail === 'bn' || detail === 'en') {
+        setLangState(detail);
+        try {
+          window.localStorage.setItem('lifora_lang', detail);
+        } catch {
+          /* ignore */
+        }
+        if (typeof document !== 'undefined') document.documentElement.lang = detail;
+      }
     };
     window.addEventListener('lifora:lang', onLang);
     return () => window.removeEventListener('lifora:lang', onLang);
