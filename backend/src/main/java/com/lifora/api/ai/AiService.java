@@ -72,6 +72,7 @@ public class AiService {
     private final ObjectMapper objectMapper;
     private final AiGateway aiGateway;
     private final AiProviderConfigRepository aiProviderConfigRepository;
+    private final AssistantIntelligenceService assistantIntelligence;
 
     private static final DateTimeFormatter PRETTY = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
@@ -208,13 +209,17 @@ public class AiService {
             }
             ProviderReply remembered = tryRemember(userId, text);
             if (remembered != null) return remembered;
-            if (matchesAny(lower, "what do you remember", "my memories", "memory about me", "remember about me")) {
-                return new ProviderReply(memorySummary(userId), "local");
-            }
             AiToolService.ToolReply tool = aiToolService.handle(userId, text, lower);
             if (tool.handled()) return new ProviderReply(tool.message(), "local");
             ProviderReply task = tryCreateTask(userId, text, lower);
             if (task != null) return task;
+            // High-precision audit-style routing (profile, memory, contradictions, privacy, runtime,
+            // goals, academics, habits/routines, unknown-fact checks) runs before the generic
+            // keyword reports so a complex request is never answered with an unrelated report.
+            java.util.Optional<AssistantIntelligenceService.Reply> intelligence = assistantIntelligence.handle(userId, text);
+            if (intelligence.isPresent()) {
+                return new ProviderReply(intelligence.get().text(), intelligence.get().provider());
+            }
             if (matchesAny(lower, "\\b(plan (my|the) day|today'?s plan|daily plan|what should i do today|my day|today'?s agenda|schedule for today)\\b")) {
                 return new ProviderReply(planMyDay(userId), "local");
             }
@@ -260,8 +265,7 @@ public class AiService {
                 return new ProviderReply(notice + routed.text().trim(), providerTag.length() > 40 ? providerTag.substring(0, 40) : providerTag);
             }
             if (pref.isAiLocalFallback()) {
-                return new ProviderReply("All configured free AI providers are currently unavailable, so I'm answering from your local LIFORA data:\n\n"
-                        + quickSnapshot(userId) + "\n\n_Local assistant is always available for plans, reports, overdue tasks, rescheduling and task creation._", "local-fallback");
+                return new ProviderReply("All configured free AI providers are currently unavailable. I'm not guessing an answer, and your data was not changed.\n\nThe local assistant can still help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management.", "local-fallback");
             }
             return new ProviderReply("No free AI provider is currently available. Enable local fallback in Settings → AI & integrations or add another provider.", "local");
         }
@@ -274,10 +278,9 @@ public class AiService {
             } catch (Exception e) {
                 log.warn("External AI provider unavailable: {}", e.getClass().getSimpleName());
             }
-            return new ProviderReply("I couldn't reach the AI provider just now, so here is a snapshot from your local LIFORA data instead:\n\n"
-                    + quickSnapshot(userId) + "\n\n_Local assistant is always available for plans, reports, overdue tasks, rescheduling and task creation._", "local-fallback");
+            return new ProviderReply("I couldn't reach the external AI provider just now, so I can't answer this request reliably. Nothing was guessed and your data was not changed. The local assistant still handles plans, reports, habits, goals, academics, memory audits and task management.", "local-fallback");
         }
-        return new ProviderReply(quickSnapshot(userId) + "\n\n_I can also create tasks, reschedule missed items, and report on habits, finance, goals, study and health. Ask “What can you do?” for examples._", "local");
+        return new ProviderReply("I couldn't map that request to a LIFORA capability, and no external AI provider is available right now, so I can't answer it reliably.\n\nThe local assistant can help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management. Configure a free AI provider in Settings → AI & integrations for open-ended questions.", "local-limited");
     }
 
     private boolean matchesAny(String text, String... regexes) {
@@ -532,11 +535,16 @@ public class AiService {
                 .append(h.currentStreak()).append(", best ").append(h.bestStreak()).append(", 30-day consistency ").append(h.completionRate()).append("%")
                 .append(h.todayCompleted() ? " (done)" : " (pending today)").append("\n"));
         HabitOverview weakest = habits.stream().filter(h -> h.habit().isActive()).min(Comparator.comparingDouble(HabitOverview::completionRate)).orElse(habits.get(0));
-        HabitOverview strongest = habits.stream().max(Comparator.comparingInt(HabitOverview::currentStreak)).orElse(habits.get(0));
-        sb.append("\n**Insight:** \"").append(strongest.habit().getName()).append("\" is your strongest routine right now");
-        if (weakest.completionRate() < 60 && weakest != strongest) {
-            sb.append(", while \"").append(weakest.habit().getName()).append("\" has ").append(weakest.completionRate()).append("% consistency — consider lowering its target or attaching it to an existing routine cue.");
-        } else sb.append(". Keep protecting the cue and time that make it work.");
+        HabitOverview strongest = habits.stream().max(Comparator.comparingDouble(HabitOverview::completionRate)).orElse(habits.get(0));
+        sb.append("\n**Insight:** ");
+        if (strongest.completionRate() <= 0) {
+            sb.append("No habit currently has a measurable consistency advantage.");
+        } else {
+            sb.append("\"").append(strongest.habit().getName()).append("\" is your strongest habit right now");
+            if (weakest.completionRate() < 60 && weakest != strongest) {
+                sb.append(", while \"").append(weakest.habit().getName()).append("\" has ").append(weakest.completionRate()).append("% consistency — consider lowering its target or attaching it to an existing routine cue.");
+            } else sb.append(". Keep protecting the cue and time that make it work.");
+        }
         return sb.toString();
     }
 

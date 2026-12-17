@@ -14,6 +14,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiProviderController {
     private final AiProviderService providerService;
+    private final AiDiagnosticsService diagnosticsService;
 
     @GetMapping("/providers")
     public Map<String, Object> overview(@AuthenticationPrincipal AuthUser user) {
@@ -72,6 +73,11 @@ public class AiProviderController {
     @GetMapping("/failover")
     public Map<String, Object> failover(@AuthenticationPrincipal AuthUser user) {
         return providerService.failover(user.id());
+    }
+
+    @GetMapping("/runtime")
+    public Map<String, Object> runtime(@AuthenticationPrincipal AuthUser user) {
+        return diagnosticsService.diagnostics(user.id());
     }
 
     @PutMapping("/failover/settings")

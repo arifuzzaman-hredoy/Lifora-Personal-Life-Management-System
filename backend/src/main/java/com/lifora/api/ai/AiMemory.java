@@ -44,6 +44,10 @@ public class AiMemory implements OwnedEntity {
     @Column(nullable = false)
     private int importance = 3;
 
+    /** Set only when the owner explicitly confirms the memory; never guessed. */
+    @Column(name = "last_confirmed_at")
+    private Instant lastConfirmedAt;
+
     private boolean confirmed = true;
 
     @CreationTimestamp
