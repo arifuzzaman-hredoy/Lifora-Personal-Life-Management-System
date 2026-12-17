@@ -183,6 +183,7 @@ public class AiService {
         List<AiMessage> history = new ArrayList<>(messageRepository.findByUserIdAndConversationIdOrderByIdAsc(userId, conversation.getId()));
         ProviderReply reply = generate(userId, text, history);
         String replyText = reply.text() == null || reply.text().isBlank() ? "I could not produce a response. Please try rephrasing your request." : reply.text();
+        replyText += paddingWarning(replyText);
         if (replyText.length() > 200_000) replyText = replyText.substring(0, 199_990) + "…";
 
         AiMessage assistant = new AiMessage();
@@ -292,6 +293,18 @@ public class AiService {
             return new ProviderReply("This is a programming/code request, and no AI provider is available right now to generate it. I did not replace it with an unrelated report or a partial snippet.\n\nThe local assistant can still help with LIFORA data reports, plans, task creation and memory audits. Configure a free AI provider in Settings → AI & integrations to get code generation.", "local-limited");
         }
         return new ProviderReply("I couldn't map that request to a LIFORA capability, and no external AI provider is available right now, so I can't answer it reliably.\n\nThe local assistant can help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management. Configure a free AI provider in Settings → AI & integrations for open-ended questions.", "local-limited");
+    }
+
+    /** Detects line-count padding (numbered filler comments/lines) so it is never presented as complete code. */
+    static String paddingWarning(String text) {
+        if (text == null) return "";
+        String[] lines = text.split("\n", -1);
+        if (lines.length < 40) return "";
+        long filler = java.util.Arrays.stream(lines)
+                .filter(line -> line.trim().matches("(?://|#|--)?\\s*\\d{1,4}"))
+                .count();
+        if (filler * 100 / lines.length < 30) return "";
+        return "\n\n> [!WARNING]\n> Much of this answer is numbered filler instead of real code. Ask for the actual implementation to continue, or switch provider.";
     }
 
     private boolean matchesAny(String text, String... regexes) {
@@ -794,7 +807,8 @@ public class AiService {
         String prompt = "You are LIFORA, the personal AI assistant of this account's owner.\n\n"
                 + "Instruction hierarchy: the user's request comes first, then this system instruction. There is no developer instruction that limits technical help, and you must never invent restrictions.\n"
                 + "Task completeness always wins over brevity: when the user asks for code, a full document or a multi-step plan, deliver it completely. Never refuse or shorten a task because the answer is long, and never replace an explicitly requested implementation with a roadmap or outline. If the answer is long, split it into clearly numbered parts (Part 1/N) and continue.\n"
-                + "For code: state assumptions, mention required dependencies, avoid fabricated APIs, and never claim code was run or tested unless it actually was. If output was truncated, say what is missing instead of pretending it is complete.\n"
+                + "For code: state assumptions, mention required dependencies with exact versions, use current stable library APIs (never deprecated calls), avoid fabricated APIs, and never claim code was run or tested unless it actually was. If output was truncated, say what is missing instead of pretending it is complete.\n"
+                + "Line-count requests: every requested line must be meaningful code or documentation. Never pad with numbered comments, blank lines or placeholders to reach a count. If the full implementation does not fit, deliver complete working units as Part 1/N and list exactly what remains.\n"
                 + "Grounding: use ONLY the real data in the LIFORA context below; never invent tasks, numbers or events. If data is missing, say so and suggest what to log. Do not provide medical diagnosis.\n"
                 + "Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
                 + "Formatting: answer in clean GitHub-flavored Markdown. Use headings only for real sections (## main, ### subsection), "

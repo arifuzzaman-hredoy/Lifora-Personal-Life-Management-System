@@ -61,7 +61,19 @@ class AiReliabilityIntegrationTest extends IntegrationTestSupport {
         assertThat(content.lines().count()).isEqualTo(100);
         assertThat(lastRequest().maxTokens()).isGreaterThanOrEqualTo(4096);
         assertThat(lastRequest().system()).contains("Task completeness always wins over brevity");
+        assertThat(lastRequest().system()).contains("Never pad with numbered comments", "current stable library APIs");
         assertThat(reply.path("assistantMessage").path("provider").asText()).startsWith("stub-a");
+    }
+
+    @Test
+    void paddedLineCountAnswersAreFlagged() throws Exception {
+        TestUser user = register("reliability-padding");
+        configure(user, "stub-a", 10);
+        StringBuilder padded = new StringBuilder("fn main() { println!(\"hello\"); }\n");
+        for (int i = 1; i <= 120; i++) padded.append("// ").append(i).append("\n");
+        StubProviderAdapter.script("stub-a", padded.toString());
+        JsonNode reply = chat(user, "Give me 120 lines of Rust code", null);
+        assertThat(reply.path("assistantMessage").path("content").asText()).contains("numbered filler");
     }
 
     @Test
