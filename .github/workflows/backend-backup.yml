@@ -1,0 +1,65 @@
+name: Database backup
+
+# Free automated backup: exports the Neon PostgreSQL database with pg_dump, proves the dump can be
+# restored into a disposable database, and keeps it as a short-lived private workflow artifact.
+# Neon's own point-in-time restore (paid plans) is untouched and remains the primary recovery path.
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, verify restore and archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Dump the LIFORA database
+        env:
+          DATABASE_URL: ${{ secrets.LIFORA_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::LIFORA_DATABASE_URL repository secret is not set"
+            exit 1
+          fi
+          # Neon's pooled endpoint (host contains -pooler) does not support pg_dump; use the direct host.
+          DIRECT_URL="$(printf '%s' "$DATABASE_URL" | sed 's/-pooler//')"
+          pg_dump "$DIRECT_URL" --no-owner --no-privileges --format=custom --file=lifora-backup.dump
+          ls -lh lifora-backup.dump
+
+      - name: Restore into an isolated disposable database
+        env:
+          PGPASSWORD: restore-only
+        run: |
+          set -euo pipefail
+          docker run -d --name lifora-restore -e POSTGRES_PASSWORD=restore-only -e POSTGRES_DB=restore -p 5432:5432 postgres:16
+          for i in $(seq 1 30); do
+            if pg_isready -h localhost -p 5432 -U postgres >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          pg_restore -h localhost -U postgres -d restore --no-owner --no-privileges lifora-backup.dump
+          TABLES="$(psql -h localhost -U postgres -d restore -tAc "select count(*) from information_schema.tables where table_schema='public'")"
+          MIGRATIONS="$(psql -h localhost -U postgres -d restore -tAc "select count(*) from flyway_schema_history")"
+          echo "restored tables=$TABLES migrations=$MIGRATIONS"
+          test "$TABLES" -gt 10
+          test "$MIGRATIONS" -gt 0
+
+      - name: Stop the restore database
+        if: always()
+        run: docker rm -f lifora-restore || true
+
+      - name: Upload temporary backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifora-db-backup-${{ github.run_id }}
+          path: lifora-backup.dump
+          retention-days: 3
+          if-no-files-found: error
