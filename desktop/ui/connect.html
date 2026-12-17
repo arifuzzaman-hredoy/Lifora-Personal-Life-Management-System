@@ -26,8 +26,8 @@
       main { padding: 28px 26px; }
       .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
       .logo {
-        width: 34px; height: 34px; border-radius: 8px; background: var(--accent);
-        color: #fff; display: grid; place-items: center; font-weight: 700; letter-spacing: 0.5px;
+        width: 34px; height: 34px; border-radius: 8px; background: #fff; object-fit: contain;
+        border: 1px solid var(--line);
       }
       h1 { font-size: 17px; margin: 0; }
       p.lead { color: var(--muted); margin: 0 0 18px; }
@@ -57,7 +57,7 @@
   <body>
     <main>
       <div class="brand">
-        <div class="logo">L</div>
+        <img class="logo" src="lifora-logo.jpg" alt="LIFORA" />
         <h1>LIFORA desktop</h1>
       </div>
       <p class="lead">

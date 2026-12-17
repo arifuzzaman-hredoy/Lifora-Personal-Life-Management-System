@@ -7,7 +7,7 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build --bundles nsis",
-    "icons": "tauri icon ../frontend/public/icon.svg"
+    "icons": "tauri icon ../frontend/public/brand/brand-1024.png"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"

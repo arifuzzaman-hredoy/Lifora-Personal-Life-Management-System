@@ -141,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
         <Link href="/dashboard" className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded bg-accent text-sm font-bold text-white">L</span>
+          <img src="/brand/lifora-logo.jpg" alt="" width={28} height={28} className="h-7 w-7 rounded bg-white object-contain ring-1 ring-line" />
           <span className="text-base font-semibold tracking-tight text-ink">LIFORA</span>
         </Link>
         <button className="icon-btn lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close navigation">

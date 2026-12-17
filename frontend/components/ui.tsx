@@ -177,8 +177,9 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
-      <Loader2 size={16} className="animate-spin" /> {label}
+    <div className="flex flex-col items-center justify-center gap-3 py-10 text-sm text-muted">
+      <img src="/brand/icon-192.png" alt="LIFORA" width={40} height={40} className="h-10 w-10 rounded-md bg-white object-contain ring-1 ring-line" />
+      <span className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> {label}</span>
     </div>
   );
 }

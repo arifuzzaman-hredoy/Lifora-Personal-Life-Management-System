@@ -154,6 +154,23 @@ test('integrations settings show Gmail SMTP and Telegram forms', async ({ page }
   await expect(page.getByRole('button', { name: 'Save configuration' })).toHaveCount(2);
 });
 
+test('official LIFORA logo is used in the app, manifest and favicon', async ({ page }) => {
+  await page.goto('/dashboard');
+  const logo = page.locator('img[src*="lifora-logo"]').first();
+  await expect(logo).toBeVisible();
+  const dimensions = await logo.evaluate((el) => ({ width: (el as HTMLImageElement).naturalWidth, height: (el as HTMLImageElement).naturalHeight }));
+  expect(dimensions.width).toBeGreaterThan(0);
+  expect(dimensions.height).toBeGreaterThan(0);
+  const manifest = await page.evaluate(() => fetch('/manifest.webmanifest').then((r) => r.json()));
+  expect(manifest.icons.map((icon: any) => icon.src)).toEqual(['/brand/icon-192.png', '/brand/icon-512.png']);
+  const favicon = await page.evaluate(() => document.querySelector('link[rel="icon"]')?.getAttribute('href'));
+  expect(favicon).toContain('/brand/');
+  for (const asset of ['/brand/icon-192.png', '/brand/icon-512.png', '/brand/favicon-32.png', '/brand/apple-touch-icon.png', '/brand/lifora-logo.jpg']) {
+    const response = await page.request.get(asset);
+    expect(response.status(), asset).toBe(200);
+  }
+});
+
 test('mobile: navigation drawer works and the page does not overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');

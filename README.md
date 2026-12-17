@@ -102,7 +102,7 @@ Requirements: Rust (MSVC toolchain), Node, WebView2 (preinstalled on Windows 11)
 ```powershell
 cd desktop
 npm install
-npx tauri icon ../frontend/public/icon.svg
+npx tauri icon ../frontend/public/brand/brand-1024.png
 npx tauri dev
 npx tauri build --bundles nsis   # installer in src-tauri/target/release/bundle/nsis
 ```

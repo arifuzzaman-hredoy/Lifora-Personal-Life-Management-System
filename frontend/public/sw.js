@@ -16,8 +16,8 @@ self.addEventListener('push', (event) => {
     (async () => {
       await self.registration.showNotification(payload.title || 'LIFORA', {
         body: payload.body || '',
-        icon: '/icon.svg',
-        badge: '/icon.svg',
+        icon: '/brand/icon-192.png',
+        badge: '/brand/favicon-32.png',
         tag: payload.tag || undefined,
         data: { url: payload.url || '/notifications' },
       });

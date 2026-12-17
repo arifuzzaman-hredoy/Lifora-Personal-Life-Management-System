@@ -12,7 +12,7 @@ import { LanguageToggle } from './language-toggle';
 function BrandMark() {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-base font-bold text-white">L</span>
+      <img src="/brand/lifora-logo.jpg" alt="LIFORA logo" width={36} height={36} className="h-9 w-9 rounded-md bg-white object-contain ring-1 ring-line" />
       <span className="text-lg font-semibold tracking-tight text-ink">LIFORA</span>
     </div>
   );

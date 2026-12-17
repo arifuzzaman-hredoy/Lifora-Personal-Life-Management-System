@@ -18,7 +18,14 @@ export const metadata: Metadata = {
   description: 'Organize Your Life. Build Better Habits. Become Better Every Day. LIFORA is one system for every goal.',
   applicationName: 'LIFORA',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/icon.svg' },
+  icons: {
+    icon: [
+      { url: '/brand/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/brand/favicon-16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/brand/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/brand/apple-touch-icon.png',
+  },
 };
 
 export const viewport: Viewport = {
