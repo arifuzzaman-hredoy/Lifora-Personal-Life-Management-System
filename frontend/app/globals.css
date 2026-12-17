@@ -13,9 +13,20 @@ body {
 
 body {
   @apply bg-canvas text-ink antialiased;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans Bengali', Arial, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans Bengali', 'Nirmala UI', Arial, sans-serif;
   font-size: 14px;
   line-height: 1.45;
+}
+
+/* Bangla typography: dedicated Bengali webfont with local fallbacks and roomier leading. */
+html[lang='bn'] body {
+  font-family: var(--font-bengali), 'Noto Sans Bengali', 'Nirmala UI', 'Hind Siliguri', 'Segoe UI', Arial, sans-serif;
+  line-height: 1.6;
+}
+html[lang='bn'] h1,
+html[lang='bn'] h2,
+html[lang='bn'] h3 {
+  line-height: 1.35;
 }
 
 *:focus-visible {

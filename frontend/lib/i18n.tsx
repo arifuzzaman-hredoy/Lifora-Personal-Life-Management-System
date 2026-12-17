@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { DomTranslator } from '@/components/dom-translator';
 
 export type Lang = 'en' | 'bn';
 
@@ -96,10 +97,10 @@ const bn: Dict = {
   'group.growth': 'বিকাশ',
   'group.productivity': 'উৎপাদনশীলতা',
   'group.system': 'সিস্টেম',
-  'common.save': 'সংরক্ষণ',
-  'common.cancel': 'বাতিল',
+  'common.save': 'সংরক্ষণ করুন',
+  'common.cancel': 'বাতিল করুন',
   'common.delete': 'মুছে ফেলুন',
-  'common.edit': 'সম্পাদনা',
+  'common.edit': 'সম্পাদনা করুন',
   'common.add': 'যোগ করুন',
   'common.search': 'খুঁজুন',
   'common.loading': 'লোড হচ্ছে…',
@@ -169,6 +170,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       /* ignore */
     }
     if (typeof document !== 'undefined') document.documentElement.lang = l;
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lifora:lang', { detail: l }));
   }, []);
 
   const t = useCallback(
@@ -180,7 +182,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={value}>
+      <DomTranslator lang={lang} />
+      {children}
+    </I18nContext.Provider>
+  );
 }
 
 export function useI18n() {
