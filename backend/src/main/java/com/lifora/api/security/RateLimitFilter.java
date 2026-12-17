@@ -60,7 +60,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private String clientIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+            // The trusted reverse proxy appends the address it saw last; earlier entries are
+            // client-supplied and must not be used, otherwise rate limits can be bypassed.
+            String[] parts = forwarded.split(",");
+            for (int i = parts.length - 1; i >= 0; i--) {
+                String candidate = parts[i].trim();
+                if (!candidate.isEmpty()) return candidate;
+            }
         }
         return request.getRemoteAddr();
     }
