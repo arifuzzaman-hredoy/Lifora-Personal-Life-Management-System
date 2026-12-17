@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {
   Bell,
   Bot,
+  Clock,
   Database,
   Download,
   KeyRound,
@@ -728,6 +729,8 @@ function NotificationsTab({
         </Card>
 
         <SoundSettingsCard />
+
+        <PrayerRemindersCard />
       </div>
       <div className="flex justify-end">
         <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -810,6 +813,111 @@ function SoundSettingsCard() {
           Windows native toast sounds are controlled by Windows notification settings; this chime is LIFORA&apos;s own and is stored per device.
         </p>
       </div>
+    </Card>
+  );
+}
+
+type PrayerReminderKey = 'fajrMinutes' | 'dhuhrMinutes' | 'asrMinutes' | 'maghribMinutes' | 'ishaMinutes';
+type PrayerReminderSettings = Record<PrayerReminderKey, number | null> & { timezone?: string };
+
+const PRAYER_REMINDER_ROWS: { key: PrayerReminderKey; label: string }[] = [
+  { key: 'fajrMinutes', label: 'Fajr' },
+  { key: 'dhuhrMinutes', label: 'Dhuhr' },
+  { key: 'asrMinutes', label: 'Asr' },
+  { key: 'maghribMinutes', label: 'Maghrib' },
+  { key: 'ishaMinutes', label: 'Isha' },
+];
+
+const PRAYER_OFFSET_OPTIONS = [0, 5, 10, 15, 20, 30, 45, 60];
+
+function PrayerRemindersCard() {
+  const toast = useToast();
+  const [settings, setSettings] = useState<PrayerReminderSettings | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    get<PrayerReminderSettings>('/api/v1/prayer-times/reminders')
+      .then((s) => {
+        setSettings(s);
+        setLoadError(null);
+      })
+      .catch((err) => setLoadError(errorMessage(err)));
+  }, []);
+
+  const save = async (key: PrayerReminderKey, value: number | null) => {
+    if (!settings) return;
+    const next = { ...settings, [key]: value };
+    setSettings(next);
+    setSavingKey(key);
+    try {
+      const saved = await put<PrayerReminderSettings>('/api/v1/prayer-times/reminders', {
+        fajrMinutes: next.fajrMinutes,
+        dhuhrMinutes: next.dhuhrMinutes,
+        asrMinutes: next.asrMinutes,
+        maghribMinutes: next.maghribMinutes,
+        ishaMinutes: next.ishaMinutes,
+      });
+      setSettings(saved);
+      toast.success('Prayer reminder settings saved');
+    } catch (err) {
+      toast.error(errorMessage(err));
+      try {
+        setSettings(await get<PrayerReminderSettings>('/api/v1/prayer-times/reminders'));
+      } catch {
+        /* keep optimistic state */
+      }
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  return (
+    <Card title={<span className="flex items-center gap-1.5"><Clock size={15} /> Prayer reminders</span>}>
+      <p className="mb-3 text-xs text-muted">
+        Times come from your saved city and calculation method ({settings?.timezone || 'Asia/Dhaka'}). Each prayer can be turned on or off with its own reminder timing.
+      </p>
+      {loadError ? (
+        <ErrorBox message={loadError} onRetry={() => get<PrayerReminderSettings>('/api/v1/prayer-times/reminders').then(setSettings).then(() => setLoadError(null)).catch((e) => setLoadError(errorMessage(e)))} />
+      ) : !settings ? (
+        <Skeleton rows={5} />
+      ) : (
+        <div className="divide-y divide-line">
+          {PRAYER_REMINDER_ROWS.map(({ key, label }) => {
+            const value = settings[key];
+            const enabled = value !== null && value !== undefined;
+            const selectValue = enabled ? String(value) : '10';
+            return (
+              <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Switch checked={enabled} onChange={(v) => save(key, v ? 10 : null)} disabled={savingKey !== null} label={<span className="sr-only">Enable {label} reminder</span>} />
+                  <span className="text-sm font-medium text-ink">{label}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    className="input h-8 w-36 text-xs"
+                    aria-label={`${label} reminder timing`}
+                    value={selectValue}
+                    disabled={!enabled || savingKey !== null}
+                    onChange={(e) => save(key, Number(e.target.value))}
+                  >
+                    {[...new Set([...PRAYER_OFFSET_OPTIONS, ...(enabled ? [value] : [])])]
+                      .sort((a, b) => a - b)
+                      .map((m) => (
+                        <option key={m} value={String(m)}>
+                          {m === 0 ? 'At prayer time' : `${m} min before`}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="mt-2 text-2xs text-muted">
+        Reminders are sent once per prayer per day in Asia/Dhaka and stay active during quiet hours because they are time-critical.
+      </p>
     </Card>
   );
 }
