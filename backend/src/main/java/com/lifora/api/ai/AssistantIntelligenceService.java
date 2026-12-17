@@ -259,8 +259,7 @@ public class AssistantIntelligenceService {
         }
         appendMemories(sb, byCategory.getOrDefault("PERSONAL", List.of()));
         appendMemoriesQuiet(sb, byCategory.getOrDefault("IDENTITY", List.of()));
-        sb.append("- Sensitive identifiers (phone, date of birth, blood group, addresses): stored or not? ")
-                .append(profile != null && (profile.getPhone() != null || profile.getDateOfBirth() != null || profile.getBloodGroup() != null) ? "Yes - values are intentionally hidden from this summary." : "Not stored.").append("\n\n");
+        sb.append("- Sensitive identifiers: profile identifiers (phone, date of birth, blood group, addresses) are hidden from this summary; saved memories are shown as stored and remain reviewable in Settings.\n\n");
 
         sb.append("**2. Education**\n");
         if (profile != null) {
