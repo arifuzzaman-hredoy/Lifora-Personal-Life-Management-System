@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod logic;
+
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -68,7 +70,7 @@ fn poll_interval() -> Duration {
     let seconds = std::env::var("LIFORA_DESKTOP_POLL_SECONDS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .map(|value| value.clamp(2, 3600))
+        .map(logic::clamp_poll_seconds)
         .unwrap_or(DEFAULT_POLL_SECONDS);
     Duration::from_secs(seconds)
 }
@@ -219,7 +221,7 @@ fn poll_once(
             continue;
         }
         if let Some(url) = item.action_url.clone() {
-            if url.starts_with('/') && !url.starts_with("//") {
+            if logic::is_safe_action_path(&url) {
                 app.state::<DesktopState>().action_urls.lock().unwrap().insert(item.id as i32, url);
             }
         }
@@ -308,7 +310,7 @@ fn main() {
                     let _ = window.unminimize();
                     let _ = window.set_focus();
                     if let Some(path) = action_url {
-                        if path.starts_with('/') && !path.starts_with("//") {
+                        if logic::is_safe_action_path(&path) {
                             if let Ok(url) = tauri::Url::parse(&format!("{APP_ORIGIN}{path}")) {
                                 let _ = window.navigate(url);
                             }
