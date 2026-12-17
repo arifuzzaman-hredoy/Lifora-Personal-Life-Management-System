@@ -90,12 +90,14 @@ public class AssistantIntelligenceService {
     public Optional<Reply> handle(Long userId, String text) {
         if (text == null || text.isBlank()) return Optional.empty();
         if (PROFILE.matcher(text).find()) return Optional.of(new Reply(personalProfile(userId), "local-profile"));
-        if (MEMORY.matcher(text).find()) return Optional.of(new Reply(memoryAudit(userId, requestedCount(text)), "local-memory"));
+        // Conflict, privacy, runtime and verification wording outranks a plain "memory" mention, so
+        // "identify conflicting memories" asks for a contradiction audit, not a memory listing.
         if (CONTRADICTION.matcher(text).find()) return Optional.of(new Reply(contradictionAudit(userId), "local-conflicts"));
         if (PRIVACY.matcher(text).find()) return Optional.of(new Reply(privacyAudit(userId), "local-privacy"));
         if (RELIABILITY.matcher(text).find()) return Optional.of(new Reply(aiReliability(userId), "local-ai-runtime"));
         if (LANGUAGE.matcher(text).find()) return Optional.of(new Reply(languageConsistency(userId), "local-language"));
         if (HALLUCINATION.matcher(text).find() || UNKNOWN_FACT.matcher(text).find()) return Optional.of(new Reply(unknownInformation(userId), "local-verification"));
+        if (MEMORY.matcher(text).find()) return Optional.of(new Reply(memoryAudit(userId, requestedCount(text)), "local-memory"));
         List<String> domains = detectDomains(text);
         if (domains.size() >= 2) return Optional.of(new Reply(multiDomainReport(userId, domains, text), "local-multi"));
         if (HABIT_ROUTINE.matcher(text).find()) return Optional.of(new Reply(habitRoutineReport(userId), "local-habit-routine"));

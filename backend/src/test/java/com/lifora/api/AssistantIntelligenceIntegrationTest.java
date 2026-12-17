@@ -276,6 +276,15 @@ class AssistantIntelligenceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void conflictingMemoriesRequestRoutesToTheContradictionAudit() throws Exception {
+        TestUser user = register("intel-conflict-routing");
+        memory(user, "City: Dhaka", "PERSONAL", "USER", 4);
+        memory(user, "City: Rangpur", "PERSONAL", "USER", 4);
+        String text = chatText(user, "Identify conflicting memories.");
+        assertThat(text).contains("### Contradiction Audit", "Dhaka", "Rangpur");
+    }
+
+    @Test
     void duplicateMemoriesAreDetectedButNotDeleted() throws Exception {
         TestUser user = register("intel-duplicates");
         memory(user, "Same fact", "GENERAL", "USER", 3);
