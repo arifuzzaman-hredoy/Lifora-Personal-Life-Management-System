@@ -13,10 +13,15 @@
     "e2e:headed": "playwright test --headed"
   },
   "dependencies": {
+    "highlight.js": "^11.13.0",
     "lucide-react": "^0.468.0",
     "next": "^15.5.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
+    "remark-github-blockquote-alert": "^2.1.1"
   },
   "overrides": {
     "postcss": "^8.5.35"

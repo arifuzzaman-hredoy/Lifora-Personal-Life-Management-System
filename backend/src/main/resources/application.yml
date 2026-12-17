@@ -117,3 +117,5 @@ lifora:
   mail:
     enabled: ${LIFORA_MAIL_ENABLED:false}
     from: ${LIFORA_MAIL_FROM:LIFORA <no-reply@oxytumzone.com>}
+  integrations:
+    telegram-base-url: ${LIFORA_TELEGRAM_BASE_URL:https://api.telegram.org}

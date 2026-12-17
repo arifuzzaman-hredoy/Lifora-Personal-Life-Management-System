@@ -773,6 +773,10 @@ public class AiService {
                 + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
                 + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
                 + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
+                + "Formatting: answer in clean GitHub-flavored Markdown. Use headings only for real sections (## main, ### subsection), "
+                + "short paragraphs, bullet or numbered lists for steps, and a Markdown table when comparing several items. "
+                + "Put commands and code in fenced blocks with a language tag. Use blockquote alerts (> [!WARNING], > [!TIP]) for important "
+                + "warnings or tips, and bold only key facts. A simple question gets a simple paragraph - never force tables or headings onto it.\n\n"
                 + "LIFORA context:\n" + externalContext(userId, text);
         // Centralized minimization: applied to the complete prompt right before it can leave the server.
         return sensitiveDataFilter.filter(prompt);

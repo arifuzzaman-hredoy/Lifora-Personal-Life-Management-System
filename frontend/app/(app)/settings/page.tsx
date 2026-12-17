@@ -27,9 +27,10 @@ import { useConfirm } from '@/lib/confirm';
 import { fmtDateTime, isoDate } from '@/lib/format';
 import { Card, Empty, ErrorBox, Modal, PageHeader, Skeleton, StatusBadge, Switch, Tabs } from '@/components/ui';
 import { AiProviderSettings } from '@/components/ai-provider-settings';
+import { IntegrationSettings } from '@/components/integration-settings';
 
 type AnyRec = Record<string, any>;
-type TabKey = 'profile' | 'personal' | 'preferences' | 'notifications' | 'ai' | 'security' | 'account';
+type TabKey = 'profile' | 'personal' | 'preferences' | 'notifications' | 'integrations' | 'ai' | 'security' | 'account';
 
 const TIMEZONES = [
   'Asia/Dhaka', 'Asia/Kolkata', 'Asia/Karachi', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Singapore', 'Asia/Kuala_Lumpur',
@@ -55,6 +56,7 @@ export default function SettingsPage() {
           { value: 'personal', label: 'Personal profile' },
           { value: 'preferences', label: 'Preferences' },
           { value: 'notifications', label: 'Notifications' },
+          { value: 'integrations', label: 'Integrations' },
           { value: 'ai', label: 'AI & integrations' },
           { value: 'security', label: 'Security' },
           { value: 'account', label: 'Data & account' },
@@ -70,6 +72,7 @@ export default function SettingsPage() {
             {tab === 'personal' && <PersonalProfileTab />}
             {tab === 'preferences' && prefs && <PreferencesTab prefs={prefs} onSave={updatePrefs} />}
             {tab === 'notifications' && prefs && <NotificationsTab prefs={prefs} onSave={updatePrefs} />}
+            {tab === 'integrations' && <IntegrationSettings />}
             {tab === 'ai' && prefs && <AiTab prefs={prefs} onSave={updatePrefs} />}
             {tab === 'security' && <SecurityTab email={user?.email} />}
             {tab === 'account' && (

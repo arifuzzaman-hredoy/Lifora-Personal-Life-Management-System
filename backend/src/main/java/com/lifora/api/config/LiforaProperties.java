@@ -23,6 +23,7 @@ public class LiforaProperties {
     private Vapid vapid = new Vapid();
     private Telegram telegram = new Telegram();
     private Mail mail = new Mail();
+    private Integrations integrations = new Integrations();
 
     @Getter
     @Setter
@@ -56,5 +57,11 @@ public class LiforaProperties {
     public static class Mail {
         private boolean enabled = false;
         private String from = "LIFORA <no-reply@oxytumzone.com>";
+    }
+
+    @Getter
+    @Setter
+    public static class Integrations {
+        private String telegramBaseUrl = "https://api.telegram.org";
     }
 }

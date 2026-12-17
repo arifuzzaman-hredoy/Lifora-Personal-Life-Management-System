@@ -143,6 +143,17 @@ test('AI settings show the provider library, model selection and failover contro
   await expect(page.getByText('Automatic failover')).toBeVisible();
 });
 
+test('integrations settings show Gmail SMTP and Telegram forms', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await expect(page.getByText('Gmail SMTP')).toBeVisible();
+  await expect(page.getByLabel('SMTP host')).toHaveValue('smtp.gmail.com');
+  await expect(page.getByLabel('SMTP port')).toHaveValue('587');
+  await expect(page.getByText('Telegram').first()).toBeVisible();
+  await expect(page.getByLabel('Chat ID')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save configuration' })).toHaveCount(2);
+});
+
 test('mobile: navigation drawer works and the page does not overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');

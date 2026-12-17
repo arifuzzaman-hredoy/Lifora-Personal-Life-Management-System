@@ -4,6 +4,7 @@ import com.lifora.api.user.PreferenceService;
 import com.lifora.api.user.User;
 import com.lifora.api.user.UserPreference;
 import com.lifora.api.user.UserRepository;
+import com.lifora.api.integration.IntegrationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ public class NotificationDeliveryService {
     private final WebPushService webPushService;
     private final TelegramService telegramService;
     private final EmailService emailService;
+    private final IntegrationService integrationService;
 
     private ZoneId zone(UserPreference pref) {
         try { return ZoneId.of(pref.getTimezone()); } catch (Exception e) { return ZoneId.of("Asia/Dhaka"); }
@@ -93,16 +95,28 @@ public class NotificationDeliveryService {
                 log.info("Removed expired web push subscriptions notificationId={} expiredSubscriptions={}", notification.getId(), expired);
             }
         }
-        if (pref.isTelegramEnabled() && telegramService.isConfigured()) {
+        if (pref.isTelegramEnabled()) {
             String chatId = pref.getTelegramChatId() != null && !pref.getTelegramChatId().isBlank() ? pref.getTelegramChatId() : null;
-            if (chatId != null && telegramService.send(chatId, "LIFORA · " + notification.getTitle() + "\n" + notification.getMessage())) {
-                notification.setTelegramSentAt(now);
+            String text = "LIFORA · " + notification.getTitle() + "\n" + notification.getMessage();
+            boolean sent = false;
+            if (integrationService.isConnected(notification.getUserId(), IntegrationService.TELEGRAM)) {
+                sent = integrationService.sendTelegramNotification(notification.getUserId(), text);
+            } else if (chatId != null && telegramService.isConfigured()) {
+                sent = telegramService.send(chatId, text);
             }
+            if (sent) notification.setTelegramSentAt(now);
         }
-        if (pref.isEmailEnabled() && emailService.isConfigured()) {
+        if (pref.isEmailEnabled()) {
             User user = userRepository.findById(notification.getUserId()).orElse(null);
-            if (user != null && emailService.send(user.getEmail(), "LIFORA · " + notification.getTitle(), notification.getMessage())) {
-                notification.setEmailSentAt(now);
+            if (user != null) {
+                boolean sent = false;
+                if (integrationService.isConnected(notification.getUserId(), IntegrationService.GMAIL)) {
+                    sent = integrationService.sendEmailNotification(notification.getUserId(), user.getEmail(),
+                            "LIFORA · " + notification.getTitle(), notification.getMessage());
+                } else if (emailService.isConfigured()) {
+                    sent = emailService.send(user.getEmail(), "LIFORA · " + notification.getTitle(), notification.getMessage());
+                }
+                if (sent) notification.setEmailSentAt(now);
             }
         }
         return notificationRepository.save(notification);
