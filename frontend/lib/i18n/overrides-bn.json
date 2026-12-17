@@ -1,0 +1,11 @@
+{
+  "Prayer reminders": "নামাজের রিমাইন্ডার",
+  "Times come from your saved city and calculation method ({x}). Each prayer can be turned on or off with its own reminder timing.": "সময় আসে আপনার সংরক্ষিত শহর ও হিসাব পদ্ধতি ({x}) থেকে। প্রতিটি নামাজের জন্য আলাদাভাবে রিমাইন্ডার চালু বা বন্ধ করা যায়।",
+  "Prayer reminder settings saved": "নামাজের রিমাইন্ডার সেটিংস সংরক্ষিত হয়েছে",
+  "At prayer time": "নামাজের সময়",
+  "{x} min before": "নামাজের {x} মিনিট আগে",
+  "Enable {x} reminder": "{x} রিমাইন্ডার চালু করুন",
+  "{x} reminder timing": "{x} রিমাইন্ডারের সময়",
+  "Off": "বন্ধ",
+  "On": "চালু"
+}

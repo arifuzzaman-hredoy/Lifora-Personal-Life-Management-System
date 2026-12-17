@@ -1,12 +1,17 @@
 import phrasesBn from './phrases-bn.json';
+import overridesBn from './overrides-bn.json';
 
 export type Lang = 'en' | 'bn';
 
 /**
  * Centralized Bangla phrase dictionary (English UI string -> natural Bangla).
  * Keys with `{x}` are dynamic templates; every `{x}` captures one runtime value.
+ * `overrides-bn.json` carries hand-curated terms that take precedence over the bulk dictionary.
  */
-export const phraseDictionary: Record<string, string> = phrasesBn as Record<string, string>;
+export const phraseDictionary: Record<string, string> = {
+  ...(phrasesBn as Record<string, string>),
+  ...(overridesBn as Record<string, string>),
+};
 
 const exact = new Map<string, string>();
 const lower = new Map<string, string>();

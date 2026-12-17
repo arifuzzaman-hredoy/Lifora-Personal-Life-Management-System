@@ -127,8 +127,10 @@ function processElement(el: Element, lang: Lang) {
 function applyTitle(lang: Lang) {
   const current = document.title;
   if (documentTitleOrig === null || current !== documentTitleLast) documentTitleOrig = current;
-  document.title = lang === 'bn' ? translateUiText(documentTitleOrig, lang) : documentTitleOrig;
-  documentTitleLast = document.title;
+  const next = lang === 'bn' ? translateUiText(documentTitleOrig, lang) : documentTitleOrig;
+  // Only write when the title actually changes, otherwise the head observer would re-trigger forever.
+  if (document.title !== next) document.title = next;
+  documentTitleLast = next;
 }
 
 /**
