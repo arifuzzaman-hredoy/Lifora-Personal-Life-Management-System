@@ -282,5 +282,24 @@
   "Local": "স্থানীয়",
   "L0 is blocked, L1 can only report/recommend, L2–L3 can create notifications/tasks, L4 must be confirmed manually every run.": "L0 নিষিদ্ধ, L1 শুধু রিপোর্ট/পরামর্শ দিতে পারে, L2–L3 বিজ্ঞপ্তি/টাস্ক তৈরি করতে পারে, L4 প্রতিবার চালানোর আগে ম্যানুয়ালি নিশ্চিত করতে হয়।",
   "No activity recorded yet": "এখনো কোনো কার্যক্রম নথিভুক্ত হয়নি",
-  "Sign-ins, password changes and sensitive account actions are logged here.": "সাইন-ইন, পাসওয়ার্ড পরিবর্তন এবং সংবেদনশীল অ্যাকাউন্ট কার্যক্রম এখানে নথিভুক্ত হয়।"
+  "Sign-ins, password changes and sensitive account actions are logged here.": "সাইন-ইন, পাসওয়ার্ড পরিবর্তন এবং সংবেদনশীল অ্যাকাউন্ট কার্যক্রম এখানে নথিভুক্ত হয়।",
+
+  "Breakfast": "নাশতা",
+  "Lunch": "দুপুরের খাবার",
+  "Dinner": "রাতের খাবার",
+  "Enable Breakfast reminder": "সকালের নাশতার রিমাইন্ডার চালু করুন",
+  "Enable Lunch reminder": "দুপুরের খাবারের রিমাইন্ডার চালু করুন",
+  "Enable Dinner reminder": "রাতের খাবারের রিমাইন্ডার চালু করুন",
+  "Enable Exercise reminder": "ব্যায়ামের রিমাইন্ডার চালু করুন",
+  "Enable Study reminder": "পড়াশোনার রিমাইন্ডার চালু করুন",
+  "Enable Fajr reminder": "ফজর রিমাইন্ডার চালু করুন",
+  "Enable Dhuhr reminder": "যোহর রিমাইন্ডার চালু করুন",
+  "Enable Asr reminder": "আসর রিমাইন্ডার চালু করুন",
+  "Enable Maghrib reminder": "মাগরিব রিমাইন্ডার চালু করুন",
+  "Enable Isha reminder": "এশা রিমাইন্ডার চালু করুন",
+  "Daily briefing": "দৈনিক ব্রিফিং",
+  "Overdue tasks check": "সময় পেরিয়ে যাওয়া টাস্ক পরীক্ষা",
+  "Deadline alerts": "সময়সীমার সতর্কতা",
+  "Deadline alert": "সময়সীমার সতর্কতা",
+  "Conflict alert": "দ্বন্দ্বের সতর্কতা"
 }
