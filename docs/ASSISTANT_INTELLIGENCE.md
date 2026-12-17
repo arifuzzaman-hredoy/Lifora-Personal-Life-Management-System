@@ -41,7 +41,9 @@ Habit metrics come from habit records (total, completed today, pending, streaks,
 
 ## Privacy-aware answers
 
-Privacy audits report counts, categories and protection mechanisms (owner scoping, BCrypt, AES-256-GCM keys, cookie flags, TLS, log hygiene, AI prompt minimisation). Values such as phone numbers, balances or transaction descriptions are never printed. Profile summaries hide identifiers and family contact values.
+Privacy audits report counts, categories and protection mechanisms (owner scoping, BCrypt, AES-256-GCM keys, cookie flags, TLS, log hygiene). Values such as phone numbers, balances or transaction descriptions are never printed by the audit. Profile summaries hide identifiers and family contact values.
+
+Outbound AI prompts: credentials (passwords, API keys, bearer tokens, JWTs) are always removed by `SensitiveDataFilter`. Personal context is included for the owner - by the owner's explicit request the assistant receives the full profile and memories, not a minimized subset. Authorization rules still decide what each account can read.
 
 ## Unknown information
 

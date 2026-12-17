@@ -797,19 +797,6 @@ public class AiService {
         return messages;
     }
 
-    /** Shareable subset of the personal profile: no DOB, blood group, health, family, finance, addresses or identifiers. */
-    private String externalProfileContext(Long userId) {
-        PersonalProfile p = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
-        if (p == null) return "no personal profile saved yet.";
-        List<String> parts = new ArrayList<>();
-        if (p.getCountry() != null) parts.add("country " + p.getCountry());
-        if (p.getSemester() != null) parts.add("semester " + p.getSemester());
-        if (p.getEmploymentStatus() != null) parts.add("employment: " + p.getEmploymentStatus());
-        if (p.getCareerGoal() != null) parts.add("career goal: " + p.getCareerGoal());
-        if (p.getLifeMission() != null) parts.add("mission: " + p.getLifeMission());
-        return parts.isEmpty() ? "profile exists but has no shareable context." : String.join("; ", parts);
-    }
-
     private String profileContext(Long userId) {
         PersonalProfile p = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
         if (p == null) return "no personal profile saved yet.";
@@ -897,13 +884,14 @@ public class AiService {
         String plans = planMyDay(userId);
         if (plans.length() > 2200) plans = plans.substring(0, 2200) + "…";
         StringBuilder sb = new StringBuilder();
-        sb.append("Owner personal profile (minimized): ").append(externalProfileContext(userId)).append("\n");
+        sb.append("Owner personal profile: ").append(profileContext(userId)).append("\n");
         sb.append("Relevant saved memories: ").append(memoryContext(userId, text)).append("\n");
         sb.append("Today summary: ").append(day.highlights().stream().limit(3).collect(Collectors.joining(" "))).append("\n");
         sb.append("Last 7 days metrics: tasks completed ").append(week.tasks().completed()).append(", open ").append(week.tasks().openNow())
                 .append(", overdue ").append(week.tasks().overdueNow()).append("; habit consistency ").append(week.habits().consistencyPct())
                 .append("%; routine adherence ").append(week.routine().adherencePct()).append("%; study minutes ").append(week.study().studyMinutes())
-                .append("; focus minutes ").append(week.study().focusMinutes()).append("; workouts ").append(week.health().workoutsCompleted()).append("\n");
+                .append("; focus minutes ").append(week.study().focusMinutes()).append("; workouts ").append(week.health().workoutsCompleted())
+                .append("; finance income ").append(week.finance().income().toPlainString()).append(" / expense ").append(week.finance().expense().toPlainString()).append("\n");
         sb.append("Habit analysis: ").append(habitAnalysis(userId).replaceAll("\\s+", " ")).append("\n");
         sb.append("Goals: ").append(goalsText(userId).replaceAll("\\s+", " ")).append("\n");
         sb.append("Today's plan:\n").append(plans).append("\n");

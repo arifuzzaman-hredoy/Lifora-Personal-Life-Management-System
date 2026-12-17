@@ -78,15 +78,12 @@ class AiPrivacySecurityVerificationTest extends IntegrationTestSupport {
         return request.system() + "\n" + request.messages();
     }
 
-    private void assertNoSensitiveData(String payload) {
-        assertThat(payload).doesNotContain(
-                "2001-05-14", "B+", "172 cm", "64 kg", "58 kg",
-                "+8801712345678", "01999888777", "Karim", "80000", "12000",
-                "Rangpur", "1234567890123456", "sk-test-abcdefgh12345");
+    private void assertNoCredentials(String payload) {
+        assertThat(payload).doesNotContain("sk-test-abcdefgh12345", "test-key-stub-a-secret1234");
     }
 
     @Test
-    void outboundProviderPayloadExcludesSensitiveData() throws Exception {
+    void outboundProviderPayloadCarriesPersonalContextButNeverCredentials() throws Exception {
         TestUser user = register("privacy-payload");
         sensitiveProfile(user);
         configure(user, "stub-a", 10);
@@ -100,7 +97,10 @@ class AiPrivacySecurityVerificationTest extends IntegrationTestSupport {
 
         String payload = StubProviderAdapter.REQUESTS.stream().map(this::payloadOf).collect(Collectors.joining("\n"));
         assertThat(payload).contains("LIFORA context", "Asia/Dhaka");
-        assertNoSensitiveData(payload);
+        // The owner asked for the assistant to have their full personal context.
+        assertThat(payload).contains("2001-05-14", "B+", "Rangpur", "Karim", "+8801712345678");
+        // Credentials are always removed.
+        assertNoCredentials(payload);
     }
 
     @Test
@@ -117,7 +117,7 @@ class AiPrivacySecurityVerificationTest extends IntegrationTestSupport {
         assertThat(reply).contains("Answer from B");
         assertThat(StubProviderAdapter.REQUESTS).isNotEmpty();
         for (AiChatRequest request : StubProviderAdapter.REQUESTS) {
-            assertNoSensitiveData(payloadOf(request));
+            assertNoCredentials(payloadOf(request));
         }
     }
 
