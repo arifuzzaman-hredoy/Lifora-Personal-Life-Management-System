@@ -29,6 +29,8 @@ class AiProviderAdapterHttpTest {
     static String base;
     static final AtomicReference<String> lastAuth = new AtomicReference<>();
     static final AtomicReference<String> lastBody = new AtomicReference<>();
+    static final AtomicReference<String> openRouterResponse = new AtomicReference<>(
+            "{\"data\":[{\"id\":\"free-model\",\"name\":\"Free\",\"context_length\":8192,\"pricing\":{\"prompt\":\"0\",\"completion\":\"0\"},\"architecture\":{\"input_modalities\":[\"text\"]},\"supported_parameters\":[\"tools\"]},{\"id\":\"paid-model\",\"name\":\"Paid\",\"pricing\":{\"prompt\":\"0.001\",\"completion\":\"0.002\"},\"supported_parameters\":[]},{\"id\":\"suffix:free\",\"name\":\"Suffix but no pricing\",\"supported_parameters\":[]},{\"id\":\"openrouter/free\",\"name\":\"Free router\",\"pricing\":{\"prompt\":\"0\",\"completion\":\"0\"},\"supported_parameters\":[]}]}");
 
     @BeforeAll
     static void start() throws IOException {
@@ -56,7 +58,7 @@ class AiProviderAdapterHttpTest {
         });
         server.createContext("/openai-quota/models", exchange -> json(exchange, 429, "{\"error\":{\"message\":\"You exceeded your current quota\"}}"));
         server.createContext("/openai-auth/models", exchange -> json(exchange, 401, "{\"error\":{\"message\":\"invalid api key\"}}"));
-        server.createContext("/openrouter/models", exchange -> json(exchange, 200, "{\"data\":[{\"id\":\"free-model\",\"name\":\"Free\",\"context_length\":8192,\"pricing\":{\"prompt\":\"0\",\"completion\":\"0\"},\"architecture\":{\"input_modalities\":[\"text\"]},\"supported_parameters\":[\"tools\"]},{\"id\":\"paid-model\",\"name\":\"Paid\",\"pricing\":{\"prompt\":\"0.001\",\"completion\":\"0.002\"},\"supported_parameters\":[]}]}"));
+        server.createContext("/openrouter/models", exchange -> json(exchange, 200, openRouterResponse.get()));
         server.createContext("/cohere/v1/models", exchange -> {
             lastAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             json(exchange, 200, "{\"models\":[{\"name\":\"command-test\",\"endpoints\":[\"chat\"],\"context_length\":4096},{\"name\":\"embed-test\",\"endpoints\":[\"embed\"]}]}");
@@ -173,15 +175,26 @@ class AiProviderAdapterHttpTest {
     }
 
     @Test
-    void openRouterUsesRealPricingToMarkFreeModels() {
+    void openRouterOnlyAcceptsExplicitlyZeroPricedModels() {
         TestOpenRouter adapter = new TestOpenRouter();
-        List<AiModelInfo> models = adapter.discoverModels(new AiProviderCredentials("test-openrouter-key", Map.of()));
+        AiProviderCredentials credentials = new AiProviderCredentials("test-openrouter-key", Map.of());
+        List<AiModelInfo> models = adapter.discoverModels(credentials);
         AiModelInfo free = models.stream().filter(m -> m.id().equals("free-model")).findFirst().orElseThrow();
         AiModelInfo paid = models.stream().filter(m -> m.id().equals("paid-model")).findFirst().orElseThrow();
+        AiModelInfo suffixOnly = models.stream().filter(m -> m.id().equals("suffix:free")).findFirst().orElseThrow();
+        AiModelInfo router = models.stream().filter(m -> m.id().equals("openrouter/free")).findFirst().orElseThrow();
+
         assertEquals(Boolean.TRUE, free.free());
         assertEquals(Boolean.FALSE, paid.free());
+        assertNull(suffixOnly.free(), "a :free suffix without zero pricing is not evidence");
+        assertNull(router.free(), "router routing cannot be verified as zero-cost");
         assertTrue(free.supportsTools());
         assertEquals(8192L, free.contextWindow());
+
+        // The provider starts charging for the same model: the next discovery must flip it to paid.
+        openRouterResponse.set("{\"data\":[{\"id\":\"free-model\",\"name\":\"Free\",\"pricing\":{\"prompt\":\"0.0002\",\"completion\":\"0.0004\"},\"supported_parameters\":[\"tools\"]}]}");
+        List<AiModelInfo> changed = adapter.discoverModels(credentials);
+        assertEquals(Boolean.FALSE, changed.get(0).free());
     }
 
     @Test

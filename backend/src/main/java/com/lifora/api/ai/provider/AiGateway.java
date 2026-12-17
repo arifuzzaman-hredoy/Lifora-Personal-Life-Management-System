@@ -65,6 +65,8 @@ public class AiGateway {
                 continue;
             }
             for (AiProviderModel model : models) {
+                // Re-check right before the request: no paid or unknown model may ever be sent.
+                if (!Boolean.TRUE.equals(model.getFree())) continue;
                 attempted = true;
                 AiChatRequest request = new AiChatRequest(model.getModelId(), messages, systemPrompt, requireTools, requireMultimodal, 700, 0.4);
                 try {
@@ -132,9 +134,9 @@ public class AiGateway {
                                                  boolean requireTools, boolean requireMultimodal) {
         List<AiProviderModel> models = new ArrayList<>(modelRepository.findByProviderConfigIdAndUserIdOrderByModelIdAsc(config.getId(), userId));
         models.removeIf(model -> {
-            // Automatic routing never picks a model that is known to be paid, even with free-only off.
-            if (Boolean.FALSE.equals(model.getFree())) return true;
-            if (pref.isAiFreeOnly() && !Boolean.TRUE.equals(model.getFree())) return true;
+            // Strict free-only policy: automatic routing only ever uses models whose zero cost has
+            // been verified. Paid and unknown models are rejected regardless of user settings.
+            if (!Boolean.TRUE.equals(model.getFree())) return true;
             if (requireTools && !model.isSupportsTools()) return true;
             if (requireMultimodal && !model.isMultimodal()) return true;
             return false;

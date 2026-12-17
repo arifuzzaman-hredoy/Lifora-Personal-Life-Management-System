@@ -17,7 +17,7 @@ public class OpenRouterAdapter extends OpenAiCompatibleAdapter {
                 "One API for hundreds of models, including many free ones (openrouter/free and :free variants).",
                 "https://openrouter.ai", "https://openrouter.ai/keys", "https://openrouter.ai/docs",
                 "https://openrouter.ai/api/v1", "Bearer API key", "OpenAI-compatible Chat Completions",
-                "Free models are limited by per-minute and per-day limits; paid models require credits.",
+                "Models with zero input and output pricing are free; paid models require credits and are never used by LIFORA.",
                 true, true, AiProviderDefinition.noFields());
     }
 
@@ -34,20 +34,24 @@ public class OpenRouterAdapter extends OpenAiCompatibleAdapter {
         JsonNode pricing = raw.path("pricing");
         Boolean free = null;
         String note = null;
-        if (pricing.isObject()) {
+        if (pricing.isObject() && pricing.has("prompt") && pricing.has("completion")) {
             boolean zeroPrompt = isZero(pricing.path("prompt"));
             boolean zeroCompletion = isZero(pricing.path("completion"));
             if (zeroPrompt && zeroCompletion) {
                 free = true;
-                note = "Zero price reported by OpenRouter";
+                note = "OpenRouter reports zero input and output pricing";
             } else {
                 free = false;
                 note = "Paid model according to OpenRouter pricing";
             }
+        } else {
+            note = "Pricing not reported by OpenRouter - not usable in free-only mode";
         }
-        if (id.endsWith(":free") || id.equals("openrouter/free")) {
-            free = true;
-            note = "Free variant";
+        // The free router does not guarantee which underlying models it selects, so it can never
+        // be treated as verified free, whatever its own price field says.
+        if ("openrouter/free".equals(id)) {
+            free = null;
+            note = "Router routing cannot be verified as zero-cost - not usable in free-only mode";
         }
         JsonNode architecture = raw.path("architecture");
         boolean multimodal = false;

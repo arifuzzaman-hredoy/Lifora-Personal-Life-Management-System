@@ -305,7 +305,7 @@ function ModelSelection({ providers, active, onChanged }: { providers: AnyRec[];
             <input className="input h-8 flex-1 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search models…" aria-label="Search models" />
           </div>
           <label className="flex items-center gap-2 text-xs text-muted">
-            <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> Free-only filter
+            <input type="checkbox" checked disabled /> Free models only (enforced)
           </label>
           {loading && !models ? <Skeleton rows={3} /> : !models || models.length === 0 ? (
             <Empty title="No models" message="Refresh the provider's model catalog from Configure." />
@@ -315,7 +315,7 @@ function ModelSelection({ providers, active, onChanged }: { providers: AnyRec[];
                 <li key={m.id}>
                   <button className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-canvas ${selected?.id === m.id ? 'bg-accent-soft/40' : ''}`} onClick={() => setSelected(m)}>
                     <span className="min-w-0 flex-1 truncate font-medium text-ink">{m.displayName || m.modelId}</span>
-                    {m.free === true && <span className="badge bg-ok-soft text-ok">FREE</span>}
+                    {m.free === true && <span className="badge bg-ok-soft text-ok">VERIFIED FREE</span>}
                     {m.free === false && <span className="badge bg-danger-soft text-danger">PAID</span>}
                     {m.free === null && <span className="badge bg-canvas text-muted">UNKNOWN</span>}
                   </button>
@@ -335,8 +335,8 @@ function ModelSelection({ providers, active, onChanged }: { providers: AnyRec[];
                 <span>Catalog source: {selected.source}</span>
               </div>
               <div className="mt-2 flex items-center gap-2">
-                <button className="btn btn-primary btn-sm" onClick={activate}>Activate</button>
-                {selected.free !== true && <span className="text-2xs text-warn">Not in the verified free catalog: activation is refused while free-only mode is on.</span>}
+                <button className="btn btn-primary btn-sm" onClick={activate} disabled={selected.free !== true}>Activate</button>
+                {selected.free !== true && <span className="text-2xs text-warn">Only models verified as zero-cost can be activated.</span>}
               </div>
             </div>
           )}
@@ -484,14 +484,17 @@ function FailoverDashboard({ overview, onChanged }: { overview: AnyRec; onChange
           {[
             ['autoProviderSwitch', 'Automatic provider switching'],
             ['autoModelSwitch', 'Automatic model switching'],
-            ['freeOnly', 'Free-only mode'],
+            ['freeOnly', 'Free-only mode (always enforced)'],
             ['localFallback', 'Local AI fallback'],
-          ].map(([key, label]) => (
-            <div key={key} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2">
-              <span className="text-sm text-ink">{label}</span>
-              <Switch checked={Boolean(draft[key])} onChange={(v) => setDraft((d) => ({ ...d, [key]: v }))} label={<span className="sr-only">{label}</span>} />
-            </div>
-          ))}
+          ].map(([key, label]) => {
+            const locked = key === 'freeOnly';
+            return (
+              <div key={key} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2">
+                <span className="text-sm text-ink">{label}</span>
+                <Switch checked={locked ? true : Boolean(draft[key])} disabled={locked} onChange={(v) => { if (!locked) setDraft((d) => ({ ...d, [key]: v })); }} label={<span className="sr-only">{label}</span>} />
+              </div>
+            );
+          })}
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="label" htmlFor="aif-retries">Max retries</label>

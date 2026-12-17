@@ -32,6 +32,7 @@ public class LiforaProperties {
         private String model = "openai";
         private String apiKey = "";
         private String encryptionKey = "";
+        private int freeCatalogTtlDays = 45;
         private int timeoutSeconds = 35;
     }
 

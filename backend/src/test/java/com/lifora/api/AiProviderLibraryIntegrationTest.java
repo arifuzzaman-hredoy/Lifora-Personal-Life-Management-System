@@ -329,6 +329,37 @@ class AiProviderLibraryIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void freeOnlyPolicyCannotBeDisabled() throws Exception {
+        TestUser user = register("provider-strict-policy");
+        JsonNode updated = putJson("/api/v1/ai/failover/settings", user, "{\"freeOnly\":false}");
+        assertThat(updated.path("freeOnly").asBoolean()).isTrue();
+        assertThat(preferenceService.getOrCreate(user.id()).isAiFreeOnly()).isTrue();
+    }
+
+    @Test
+    void directGatewayCallCannotBypassFreeOnlyPolicy() throws Exception {
+        TestUser user = register("provider-bypass");
+        long a = configure(user, "stub-a", 10);
+        // Remove every free/unknown model so only a known paid model remains for this provider.
+        for (AiProviderModel model : modelRepository.findByProviderConfigIdAndUserIdOrderByModelIdAsc(a, user.id())) {
+            if (!model.getModelId().endsWith("paid-model")) modelRepository.delete(model);
+        }
+        UserPreference pref = preferenceService.getOrCreate(user.id());
+        pref.setAiFreeOnly(false);
+        pref.setAiActiveProviderConfigId(a);
+        pref.setAiActiveModel("stub-a-paid-model");
+        pref.setAiProviderEnabled(true);
+        preferenceService.save(pref);
+        StubProviderAdapter.reset();
+
+        AiGateway.GatewayReply reply = aiGateway.chat(user.id(),
+                List.of(new AiChatRequest.AiChatMessage("user", "Explain quicksort")),
+                "system", false, false);
+        assertThat(reply).isNull();
+        assertThat(StubProviderAdapter.REQUESTS).isEmpty();
+    }
+
+    @Test
     void settingsCanDisableFailoverAndLocalFallback() throws Exception {
         TestUser user = register("provider-settings");
         JsonNode updated = putJson("/api/v1/ai/failover/settings", user,

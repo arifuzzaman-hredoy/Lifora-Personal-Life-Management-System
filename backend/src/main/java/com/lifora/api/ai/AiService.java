@@ -693,8 +693,14 @@ public class AiService {
     private String callExternal(Long userId, UserPreference pref, String text, List<AiMessage> history) {
         String baseUrl = pref.getAiBaseUrl() != null && !pref.getAiBaseUrl().isBlank() ? pref.getAiBaseUrl().trim() : properties.getAi().getBaseUrl();
         if (baseUrl == null || baseUrl.isBlank()) return null;
-        if (baseUrl.startsWith("http://localhost") || baseUrl.startsWith("http://127.0.0.1")) {
-            try { baseUrl = baseUrl; } catch (Exception ignored) {}
+        // Strict free-only policy: the legacy path may only reach the server's configured free
+        // endpoint or a loopback engine, never an arbitrary (possibly paid) URL.
+        String defaultBaseUrl = properties.getAi().getBaseUrl() == null ? "" : properties.getAi().getBaseUrl().trim().replaceAll("/$", "");
+        String normalized = baseUrl.replaceAll("/$", "");
+        boolean loopback = normalized.startsWith("http://localhost") || normalized.startsWith("http://127.0.0.1") || normalized.startsWith("http://[::1]");
+        if (!normalized.equals(defaultBaseUrl) && !loopback) {
+            log.warn("Blocked legacy AI provider URL: only the configured free default or a loopback engine is allowed");
+            return null;
         }
         if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) return null;
         String endpoint = baseUrl;

@@ -44,9 +44,12 @@ Local AI engine       ai_provider_configs / ai_provider_models      └─ Coher
 
 ## Free-only mode
 
-- Enabled by default (`user_preferences.ai_free_only`).
-- A model can be activated only when its free status is `true`. Models whose free status is unknown cannot be activated.
+- Always enforced. It is a hard server-side policy: the setting cannot be disabled, and the gateway ignores it even if the stored value is changed directly.
+- A model can be activated or used only when its free status is `true`. Paid and unknown models are rejected - for activation, for the active model and for every automatic failover candidate.
 - Free status is `true`/`false` when the provider exposes reliable pricing (OpenRouter), or comes from the curated `AiModelCatalog` allowlist with its review date. Unknown stays unknown - the app never assumes a model is free.
+- The curated catalog expires after `LIFORA_AI_FREE_CATALOG_TTL_DAYS` (default 45), after which its entries count as unknown until re-verified.
+- OpenRouter: a model is free only when it reports zero input and zero output pricing. A `:free` suffix alone is not evidence, models without pricing are rejected, and the `openrouter/free` router is rejected because its routing cannot be verified.
+- The legacy single-provider setting may only reach the server's configured free endpoint or a loopback engine; arbitrary URLs are blocked.
 - Automatic routing never selects a model known to be paid, even when free-only mode is turned off.
 - No billing method is ever added, no paid request is made as fallback, and no model is upgraded silently.
 - Provider billing is partly outside LIFORA's control; the UI states this explicitly.

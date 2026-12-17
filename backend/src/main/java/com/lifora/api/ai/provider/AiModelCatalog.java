@@ -1,7 +1,10 @@
 package com.lifora.api.ai.provider;
 
+import com.lifora.api.config.LiforaProperties;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 
@@ -9,8 +12,9 @@ import java.util.Locale;
  * Curated catalog of models that are known to be usable on a provider's free tier.
  *
  * It is an allowlist, not a live price feed: a model that is not listed stays "unknown" and can
- * never be activated in free-only mode. Entries carry the date they were last reviewed against
- * the provider's free-tier documentation. Provider billing changes are outside LIFORA's control.
+ * never be activated or used. Entries carry the date they were last reviewed against the
+ * provider's free-tier documentation and expire after {@code lifora.ai.free-catalog-ttl-days}
+ * so stale claims are never trusted. Provider billing changes are outside LIFORA's control.
  */
 @Component
 public class AiModelCatalog {
@@ -34,8 +38,6 @@ public class AiModelCatalog {
             new VerifiedModel("groq", "deepseek-r1*", true, "Groq free tier", CATALOG_REVIEWED_ON),
             new VerifiedModel("groq", "gemma2*", true, "Groq free tier", CATALOG_REVIEWED_ON),
             new VerifiedModel("groq", "mixtral*", true, "Groq free tier", CATALOG_REVIEWED_ON),
-            // OpenRouter free router (individual :free variants are detected dynamically).
-            new VerifiedModel("openrouter", "openrouter/free", true, "OpenRouter free router", CATALOG_REVIEWED_ON),
             // NVIDIA NIM developer credits.
             new VerifiedModel("nvidia", "meta/llama-3.1*", true, "NVIDIA NIM free developer credits", CATALOG_REVIEWED_ON),
             new VerifiedModel("nvidia", "nvidia/llama*", true, "NVIDIA NIM free developer credits", CATALOG_REVIEWED_ON),
@@ -51,13 +53,29 @@ public class AiModelCatalog {
             new VerifiedModel("cohere", "command-r*", true, "Cohere trial key", CATALOG_REVIEWED_ON),
             new VerifiedModel("cohere", "command-a*", true, "Cohere trial key", CATALOG_REVIEWED_ON));
 
+    private final int ttlDays;
+
+    public AiModelCatalog(LiforaProperties properties) {
+        this.ttlDays = Math.max(1, properties.getAi().getFreeCatalogTtlDays());
+    }
+
     /** Applies the catalog to a discovered model. Dynamic provider pricing always wins. */
     public AiModelInfo apply(String provider, AiModelInfo model) {
+        return apply(provider, model, LocalDate.now());
+    }
+
+    AiModelInfo apply(String provider, AiModelInfo model, LocalDate today) {
         if (model.free() != null) return model;
         String id = model.id() == null ? "" : model.id().toLowerCase(Locale.ROOT);
         for (VerifiedModel entry : VERIFIED) {
             if (!entry.provider().equals(provider)) continue;
             if (!matches(entry.pattern().toLowerCase(Locale.ROOT), id)) continue;
+            LocalDate verified = LocalDate.parse(entry.verifiedOn());
+            if (ChronoUnit.DAYS.between(verified, today) > ttlDays) {
+                return new AiModelInfo(model.id(), model.name(), model.contextWindow(), model.supportsTools(),
+                        model.supportsReasoning(), model.multimodal(), null,
+                        "Catalog verification expired on " + entry.verifiedOn() + " - re-verify before use");
+            }
             return new AiModelInfo(model.id(), model.name(), model.contextWindow(), model.supportsTools(),
                     model.supportsReasoning(), model.multimodal(), entry.free(),
                     entry.note() + " · catalog " + entry.verifiedOn());

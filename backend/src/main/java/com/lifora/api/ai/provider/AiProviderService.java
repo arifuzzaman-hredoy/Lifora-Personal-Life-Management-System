@@ -347,17 +347,17 @@ public class AiProviderService {
         AiProviderModel model = modelRepository.findFirstByUserIdAndProviderAndModelId(userId, config.getProvider(), request.modelId())
                 .orElseThrow(() -> ApiException.notFound("Model not found in your catalog. Refresh models first."));
         UserPreference pref = preferenceService.getOrCreate(userId);
-        if (pref.isAiFreeOnly() && !Boolean.TRUE.equals(model.getFree())) {
-            throw ApiException.badRequest("Free-only mode is on and this model is not in the verified free catalog");
-        }
-        if (Boolean.FALSE.equals(model.getFree()) && !pref.isAiFreeOnly()) {
-            log.info("User {} explicitly activated a known paid model for provider {}", userId, config.getProvider());
+        // Free-only mode is a hard policy, not a user preference: paid and unknown models are always rejected.
+        if (!Boolean.TRUE.equals(model.getFree())) {
+            throw ApiException.badRequest("Only models verified as zero-cost can be activated (this model is "
+                    + (Boolean.FALSE.equals(model.getFree()) ? "paid" : "unverified") + ")");
         }
         pref.setAiActiveProviderConfigId(config.getId());
         pref.setAiActiveModel(model.getModelId());
         pref.setAiProviderEnabled(true);
+        pref.setAiFreeOnly(true);
         preferenceService.save(pref);
-        return Map.of("provider", config.getProvider(), "model", model.getModelId(), "free", Objects.toString(model.getFree(), "unknown"));
+        return Map.of("provider", config.getProvider(), "model", model.getModelId(), "free", true);
     }
 
     // ------------------------------------------------------------------ Settings & dashboard
@@ -366,7 +366,8 @@ public class AiProviderService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("autoProviderSwitch", pref.isAiAutoProviderSwitch());
         m.put("autoModelSwitch", pref.isAiAutoModelSwitch());
-        m.put("freeOnly", pref.isAiFreeOnly());
+        // Free-only is a hard policy; it is reported as always on.
+        m.put("freeOnly", true);
         m.put("localFallback", pref.isAiLocalFallback());
         m.put("maxRetries", pref.getAiMaxRetries());
         m.put("cooldownSeconds", pref.getAiCooldownSeconds());
@@ -383,7 +384,8 @@ public class AiProviderService {
         if (request == null) return settingsView(pref);
         if (request.autoProviderSwitch() != null) pref.setAiAutoProviderSwitch(request.autoProviderSwitch());
         if (request.autoModelSwitch() != null) pref.setAiAutoModelSwitch(request.autoModelSwitch());
-        if (request.freeOnly() != null) pref.setAiFreeOnly(request.freeOnly());
+        // The free-only policy cannot be disabled (strict zero-cost enforcement).
+        pref.setAiFreeOnly(true);
         if (request.localFallback() != null) pref.setAiLocalFallback(request.localFallback());
         if (request.maxRetries() != null) pref.setAiMaxRetries(Math.max(0, Math.min(10, request.maxRetries())));
         if (request.cooldownSeconds() != null) pref.setAiCooldownSeconds(Math.max(5, Math.min(3600, request.cooldownSeconds())));

@@ -105,6 +105,7 @@ lifora:
     model: ${LIFORA_AI_MODEL:openai}
     api-key: ${LIFORA_AI_API_KEY:}
     encryption-key: ${LIFORA_AI_ENCRYPTION_KEY:}
+    free-catalog-ttl-days: ${LIFORA_AI_FREE_CATALOG_TTL_DAYS:45}
     timeout-seconds: ${LIFORA_AI_TIMEOUT_SECONDS:35}
   vapid:
     public-key: ${LIFORA_VAPID_PUBLIC_KEY:}
