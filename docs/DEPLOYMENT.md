@@ -51,7 +51,28 @@ Vercel (`lifora-web`) needs `LIFORA_BACKEND_URL=https://lifora-api.onrender.com`
 - Neon scales to zero when idle; the backend's connection pool reconnects automatically.
 - Web Push needs the site served over HTTPS and the subscriber to allow notifications in the browser.
 - The owner account is registered in the hosted database; registration is disabled afterwards. Credentials are kept outside the repository.
-- Backups: Neon keeps point-in-time history; users can also export their data from Settings → Data & account.
+- Backups: Neon point-in-time restore remains the primary recovery path; a nightly free `pg_dump` export with an isolated restore verification runs in GitHub Actions (see `docs/BACKUP_RESTORE.md`). Users can also export their data from Settings → Data & account.
+
+## Monitoring & observability
+
+All monitoring uses free infrastructure (Render logs, GitHub Actions, the app's own health endpoint).
+
+- **Health:** `GET /actuator/health` is public and reports `UP`/`DOWN` (database connectivity included) without details; `/actuator/health/**` and `/actuator/info` are the only exposed actuator endpoints.
+- **Uptime:** `.github/workflows/uptime.yml` checks the health endpoint every 10 minutes and also keeps the free Render instance warm.
+- **Correlation IDs:** every request gets an `X-Request-Id` (client value accepted only when it matches `[A-Za-z0-9._-]{1,64}`), echoed in the response header and attached to every log line through the MDC, together with the user id once authenticated.
+- **Structured logs:** production uses JSON logs (logstash encoder) with `requestId`, `userId` and service fields. No request bodies, query strings, notification content, tokens or PII are logged.
+- **API failures:** request logs at WARN with `http_request_failed` for 5xx responses and `http_slow_request` for requests over 2 seconds, so failures and slow endpoints can be filtered in the Render log stream.
+- **Background jobs:** automation, notification delivery, task reminders and prayer reminders log failures with the exception class (never content), and log successful batch counts.
+- **Notification delivery:** Web Push failures log the push service error detail (no endpoint or payload), expired subscriptions are removed, and the notification center shows channel status.
+- **Deployment failures:** Render deploy status is visible in the Render dashboard/CLI; the GitHub Actions E2E workflow fails a push when the app does not work, and the uptime check catches a broken deployment after it goes live.
+- **Frontend errors:** `frontend/app/error.tsx` shows a safe error screen with the Next.js digest that links to the server error entry.
+
+Manual checks after a deploy: `render deploys list srv-dchabg6k1f9s739pb1mg`, `https://lifora-api.onrender.com/actuator/health`, the uptime workflow run, and a login on the production site.
+
+## Related documents
+
+- `docs/SECURITY_AUDIT.md` - security audit findings and fixes.
+- `docs/BACKUP_RESTORE.md` - backup, restore and free-tier retention.
 
 ## Verification
 

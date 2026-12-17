@@ -31,7 +31,14 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             long duration = System.currentTimeMillis() - start;
             String path = request.getRequestURI();
             if (!path.startsWith("/actuator")) {
-                log.info("http_request method={} path={} status={} durationMs={}", request.getMethod(), path, response.getStatus(), duration);
+                int status = response.getStatus();
+                if (status >= 500) {
+                    log.warn("http_request_failed method={} path={} status={} durationMs={}", request.getMethod(), path, status, duration);
+                } else if (duration > 2000) {
+                    log.warn("http_slow_request method={} path={} status={} durationMs={}", request.getMethod(), path, status, duration);
+                } else {
+                    log.info("http_request method={} path={} status={} durationMs={}", request.getMethod(), path, status, duration);
+                }
             }
             MDC.remove("requestId");
         }
