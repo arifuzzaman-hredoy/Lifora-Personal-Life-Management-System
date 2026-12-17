@@ -34,6 +34,7 @@ public class LiforaProperties {
         private String apiKey = "";
         private String encryptionKey = "";
         private int freeCatalogTtlDays = 45;
+        private int maxOutputTokens = 8192;
         private int timeoutSeconds = 35;
     }
 

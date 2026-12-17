@@ -183,7 +183,7 @@ public class AiService {
         List<AiMessage> history = new ArrayList<>(messageRepository.findByUserIdAndConversationIdOrderByIdAsc(userId, conversation.getId()));
         ProviderReply reply = generate(userId, text, history);
         String replyText = reply.text() == null || reply.text().isBlank() ? "I could not produce a response. Please try rephrasing your request." : reply.text();
-        if (replyText.length() > 12000) replyText = replyText.substring(0, 11990) + "…";
+        if (replyText.length() > 200_000) replyText = replyText.substring(0, 199_990) + "…";
 
         AiMessage assistant = new AiMessage();
         assistant.setUserId(userId);
@@ -214,6 +214,9 @@ public class AiService {
             if (tool.handled()) return new ProviderReply(tool.message(), "local");
             ProviderReply task = tryCreateTask(userId, text, lower);
             if (task != null) return task;
+            // Programming requests must reach the language model: the local report keywords
+            // (study, habit, finance, health...) must never hijack them.
+            if (!isCodeRequest(text)) {
             // High-precision audit-style routing (profile, memory, contradictions, privacy, runtime,
             // goals, academics, habits/routines, unknown-fact checks) runs before the generic
             // keyword reports so a complex request is never answered with an unrelated report.
@@ -251,6 +254,7 @@ public class AiService {
             if (matchesAny(lower, "\\b(health|workout|exercise|water|sleep|calories|meal)\\b")) {
                 return new ProviderReply(healthText(userId), "local");
             }
+            }
         } catch (Exception e) {
             log.warn("Local assistant intent failed: {}", e.getClass().getSimpleName());
         }
@@ -266,7 +270,10 @@ public class AiService {
                 return new ProviderReply(notice + routed.text().trim(), providerTag.length() > 40 ? providerTag.substring(0, 40) : providerTag);
             }
             if (pref.isAiLocalFallback()) {
-                return new ProviderReply("All configured free AI providers are currently unavailable. I'm not guessing an answer, and your data was not changed.\n\nThe local assistant can still help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management.", "local-fallback");
+                String fallback = isCodeRequest(text)
+                        ? "All configured free AI providers are currently unavailable, so I can't generate the requested code. I won't replace it with an unrelated report or an incomplete snippet.\n\nThe local assistant still handles LIFORA reports, plans, task creation and memory audits."
+                        : "All configured free AI providers are currently unavailable. I'm not guessing an answer, and your data was not changed.\n\nThe local assistant can still help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management.";
+                return new ProviderReply(fallback, "local-fallback");
             }
             return new ProviderReply("No free AI provider is currently available. Enable local fallback in Settings → AI & integrations or add another provider.", "local");
         }
@@ -281,12 +288,27 @@ public class AiService {
             }
             return new ProviderReply("I couldn't reach the external AI provider just now, so I can't answer this request reliably. Nothing was guessed and your data was not changed. The local assistant still handles plans, reports, habits, goals, academics, memory audits and task management.", "local-fallback");
         }
+        if (isCodeRequest(text)) {
+            return new ProviderReply("This is a programming/code request, and no AI provider is available right now to generate it. I did not replace it with an unrelated report or a partial snippet.\n\nThe local assistant can still help with LIFORA data reports, plans, task creation and memory audits. Configure a free AI provider in Settings → AI & integrations to get code generation.", "local-limited");
+        }
         return new ProviderReply("I couldn't map that request to a LIFORA capability, and no external AI provider is available right now, so I can't answer it reliably.\n\nThe local assistant can help with profile, memory, contradiction, privacy and AI reliability audits, habits, routines, goals, academics, plans, overdue tasks, rescheduling and task management. Configure a free AI provider in Settings → AI & integrations for open-ended questions.", "local-limited");
     }
 
     private boolean matchesAny(String text, String... regexes) {
         for (String r : regexes) if (Pattern.compile(r, Pattern.CASE_INSENSITIVE).matcher(text).find()) return true;
         return false;
+    }
+
+    private static final Pattern CODE_REQUEST = Pattern.compile(
+            "(?i)\\b(?:write|generate|create|implement|build|fix|debug|refactor|review|optimi[sz]e|convert|complete|code)\\b[^.\\n]{0,90}\\b(?:code|program|script|function|class|app|application|component|api|endpoint|snippet|query|regex|algorithm|implementation|project|rust|python|java|javascript|typescript|golang|sql|bash|powershell|html|css|react|dockerfile|yaml|json)\\b"
+                    + "|\\b\\d{2,4}\\s*lines?\\b"
+                    + "|\\b(?:debug|traceback|stack ?trace|compile error|syntax error|segmentation fault)\\b");
+
+    /** True when the message asks for code or a technical implementation rather than a LIFORA report. */
+    boolean isCodeRequest(String text) {
+        if (text == null) return false;
+        if (text.contains("```")) return true;
+        return CODE_REQUEST.matcher(text).find();
     }
 
     private ZoneId zone(Long userId) {
@@ -728,7 +750,7 @@ public class AiService {
         body.put("model", model);
         body.put("messages", messages);
         body.put("temperature", 0.4);
-        body.put("max_tokens", 700);
+        body.put("max_tokens", properties.getAi().getMaxOutputTokens());
         body.put("private", true);
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -769,10 +791,12 @@ public class AiService {
     }
 
     private String externalSystemPrompt(Long userId, String text) {
-        String prompt = "You are LIFORA, a concise, practical personal productivity assistant for the app's owner. "
-                + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
-                + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
-                + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
+        String prompt = "You are LIFORA, the personal AI assistant of this account's owner.\n\n"
+                + "Instruction hierarchy: the user's request comes first, then this system instruction. There is no developer instruction that limits technical help, and you must never invent restrictions.\n"
+                + "Task completeness always wins over brevity: when the user asks for code, a full document or a multi-step plan, deliver it completely. Never refuse or shorten a task because the answer is long, and never replace an explicitly requested implementation with a roadmap or outline. If the answer is long, split it into clearly numbered parts (Part 1/N) and continue.\n"
+                + "For code: state assumptions, mention required dependencies, avoid fabricated APIs, and never claim code was run or tested unless it actually was. If output was truncated, say what is missing instead of pretending it is complete.\n"
+                + "Grounding: use ONLY the real data in the LIFORA context below; never invent tasks, numbers or events. If data is missing, say so and suggest what to log. Do not provide medical diagnosis.\n"
+                + "Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
                 + "Formatting: answer in clean GitHub-flavored Markdown. Use headings only for real sections (## main, ### subsection), "
                 + "short paragraphs, bullet or numbered lists for steps, and a Markdown table when comparing several items. "
                 + "Put commands and code in fenced blocks with a language tag. Use blockquote alerts (> [!WARNING], > [!TIP]) for important "
@@ -785,11 +809,20 @@ public class AiService {
     /** The whole conversation context that is handed to whichever provider answers. */
     private List<AiChatRequest.AiChatMessage> externalMessages(String text, List<AiMessage> history) {
         List<AiChatRequest.AiChatMessage> messages = new ArrayList<>();
-        List<AiMessage> prior = history.stream().filter(m -> !"user".equals(m.getRole()) || !m.getContent().equals(text)).toList();
+        List<AiMessage> prior = new ArrayList<>(history);
+        // Remove only the current message (its last stored occurrence). Earlier messages with the
+        // same text and every assistant response stay in context with their original role.
+        for (int i = prior.size() - 1; i >= 0; i--) {
+            AiMessage candidate = prior.get(i);
+            if ("user".equals(candidate.getRole()) && text.equals(candidate.getContent())) {
+                prior.remove(i);
+                break;
+            }
+        }
         for (AiMessage m : prior.subList(Math.max(0, prior.size() - 6), prior.size())) {
             if (Set.of("user", "assistant").contains(m.getRole())) {
                 String content = m.getContent();
-                if (content.length() > 1500) content = content.substring(0, 1500);
+                if (content.length() > 8000) content = content.substring(0, 8000);
                 messages.add(new AiChatRequest.AiChatMessage(m.getRole(), sensitiveDataFilter.filter(content)));
             }
         }

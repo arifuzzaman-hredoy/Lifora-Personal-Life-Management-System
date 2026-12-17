@@ -2,6 +2,7 @@ package com.lifora.api.ai.provider;
 
 import com.lifora.api.user.PreferenceService;
 import com.lifora.api.user.UserPreference;
+import com.lifora.api.config.LiforaProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,11 @@ public class AiGateway {
     private final AiProviderRegistry registry;
     private final AiProviderService providerService;
     private final PreferenceService preferenceService;
+    private final LiforaProperties properties;
+
+    /** Upper bound on provider calls per user request so a failing library cannot stall the chat. */
+    private static final int MAX_TOTAL_ATTEMPTS = 8;
+    private static final int MAX_MODELS_PER_PROVIDER = 3;
 
     public record GatewayReply(String text, String provider, String model, List<String> notices) {}
 
@@ -50,12 +56,16 @@ public class AiGateway {
         String failedReason = null;
         String failedDetail = null;
         boolean attempted = false;
+        int attempts = 0;
+        int maxTokens = Math.max(1024, properties.getAi().getMaxOutputTokens());
 
         for (AiProviderConfig config : configs) {
+            if (attempts >= MAX_TOTAL_ATTEMPTS) break;
             if (!AiProviderService.eligible(config, Instant.now())) continue;
             AiProviderAdapter adapter = registry.find(config.getProvider()).orElse(null);
             if (adapter == null) continue;
             List<AiProviderModel> models = eligibleModels(userId, config, pref, requireTools, requireMultimodal);
+            if (models.size() > MAX_MODELS_PER_PROVIDER) models = models.subList(0, MAX_MODELS_PER_PROVIDER);
             if (models.isEmpty()) continue;
             AiProviderCredentials credentials;
             try {
@@ -65,10 +75,12 @@ public class AiGateway {
                 continue;
             }
             for (AiProviderModel model : models) {
+                if (attempts >= MAX_TOTAL_ATTEMPTS) break;
                 // Re-check right before the request: no paid or unknown model may ever be sent.
                 if (!Boolean.TRUE.equals(model.getFree())) continue;
                 attempted = true;
-                AiChatRequest request = new AiChatRequest(model.getModelId(), messages, systemPrompt, requireTools, requireMultimodal, 700, 0.4);
+                attempts++;
+                AiChatRequest request = new AiChatRequest(model.getModelId(), messages, systemPrompt, requireTools, requireMultimodal, maxTokens, 0.4);
                 try {
                     AiChatResponse response = adapter.chat(credentials, request);
                     onSuccess(config);
