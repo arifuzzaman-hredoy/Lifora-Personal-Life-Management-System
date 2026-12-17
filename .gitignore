@@ -38,6 +38,8 @@ logs/
 tmp/
 .cache/
 playwright-report/
+frontend/test-results/
+frontend/tests/e2e/.auth/
 test-results/
 screenshots/tmp/
 

@@ -127,8 +127,9 @@ export function ResourceManager<T extends Record<string, any>>({
   const current = rows.slice(page * pageSize, page * pageSize + pageSize);
 
   const openCreate = () => {
-    const initial: Record<string, unknown> = {};
+    const initial: Record<string, unknown> = { ...(defaultValues || {}) };
     for (const f of fields) {
+      if (initial[f.key] !== undefined) continue;
       if (f.default !== undefined) initial[f.key] = f.default;
       else if (f.type === 'checkbox') initial[f.key] = false;
       else initial[f.key] = '';
