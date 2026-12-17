@@ -65,6 +65,8 @@ class AssistantIntelligenceIntegrationTest extends IntegrationTestSupport {
     void personalProfileIsAStructuredAuditFromStoredRecords() throws Exception {
         TestUser user = register("intel-profile");
         memory(user, "Name: MD Arifuzzaman Hredoy", "PERSONAL", "USER", 5);
+        memory(user, "Preferred name: Hredoy", "IDENTITY", "USER", 5);
+        memory(user, "Father: Md. Akhtaruzzaman", "FAMILY", "USER", 4);
         memory(user, "Target role: Junior DevOps Engineer", "CAREER", "USER", 5);
         memory(user, "Projects: LIFORA and NEXORA", "PROJECTS", "USER", 4);
         JsonNode message = chat(user, "Give me a complete personal profile audit.");
@@ -73,6 +75,7 @@ class AssistantIntelligenceIntegrationTest extends IntegrationTestSupport {
         assertThat(text).contains("### Personal Profile", "**1. Personal Information**", "**2. Education**", "**3. Career**",
                 "**4. Skills**", "**5. Projects**", "**6. Financial Goals**", "**7. Health Goals**", "**8. Family Context**", "**9. Long-term Plans**");
         assertThat(text).contains("Junior DevOps Engineer");
+        assertThat(text).contains("Preferred name: Hredoy", "Md. Akhtaruzzaman");
         assertThat(text).doesNotContain("### Goal Intelligence");
     }
 

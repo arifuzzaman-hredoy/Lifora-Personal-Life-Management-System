@@ -258,6 +258,7 @@ public class AssistantIntelligenceService {
             sb.append("- Location: ").append(join(profile.getCity(), profile.getCountry())).append("\n");
         }
         appendMemories(sb, byCategory.getOrDefault("PERSONAL", List.of()));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("IDENTITY", List.of()));
         sb.append("- Sensitive identifiers (phone, date of birth, blood group, addresses): stored or not? ")
                 .append(profile != null && (profile.getPhone() != null || profile.getDateOfBirth() != null || profile.getBloodGroup() != null) ? "Yes - values are intentionally hidden from this summary." : "Not stored.").append("\n\n");
 
@@ -266,6 +267,7 @@ public class AssistantIntelligenceService {
             sb.append("- Institution: ").append(join(profile.getInstitution(), profile.getDepartment())).append("\n");
             sb.append("- Semester: ").append(orUnknown(profile.getSemester())).append(" · Target GPA: ").append(profile.getTargetGpa() == null ? "UNKNOWN" : profile.getTargetGpa()).append(" (target, not current GPA)\n");
         }
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("EDUCATION", List.of()));
         sb.append("- Subjects stored: ").append(subjectRepository.findByUserId(userId).size())
                 .append(" · Exams stored: ").append(examRepository.findByUserId(userId).size()).append("\n\n");
 
@@ -279,7 +281,9 @@ public class AssistantIntelligenceService {
 
         sb.append("**4. Skills**\n");
         appendMemories(sb, byCategory.getOrDefault("TECHNOLOGY", List.of()));
-        appendMemories(sb, byCategory.getOrDefault("LEARNING", List.of()));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("TECHNICAL", List.of()));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("LEARNING", List.of()));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("PREFERENCES", List.of()));
         sb.append("\n");
 
         sb.append("**5. Projects**\n");
@@ -290,7 +294,9 @@ public class AssistantIntelligenceService {
         List<SavingsGoal> savings = savingsRepository.findByUserId(userId);
         sb.append("- Savings goals: ").append(savings.size()).append("\n");
         savings.stream().limit(8).forEach(goal -> sb.append("  - ").append(goal.getName()).append(": current ").append(goal.getCurrentAmount()).append(" / target ").append(goal.getTargetAmount()).append("\n"));
-        sb.append("- Budgets stored: ").append(budgetRepository.findByUserId(userId).size()).append("\n\n");
+        sb.append("- Budgets stored: ").append(budgetRepository.findByUserId(userId).size()).append("\n");
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("FINANCE", List.of()));
+        sb.append("\n");
 
         sb.append("**7. Health Goals**\n");
         try {
@@ -299,21 +305,32 @@ public class AssistantIntelligenceService {
         } catch (Exception e) {
             sb.append("- Health overview unavailable right now.\n");
         }
-        sb.append("- Body weight records: NOT STORED (no body-metric table exists).\n\n");
+        sb.append("- Body weight records: NOT STORED in the health module (profile values are hidden).\n");
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("HEALTH", List.of()));
+        sb.append("\n");
 
         sb.append("**8. Family Context**\n");
         if (profile == null || (profile.getFatherName() == null && profile.getMotherName() == null && profile.getEmergencyContact() == null)) {
-            sb.append("- Not stored.\n\n");
+            sb.append("- Not stored in the profile.\n");
         } else {
-            sb.append("- Family details are stored (father, mother, sibling, emergency contact) and are hidden from this summary. Open Settings → Personal profile to view them.\n\n");
+            sb.append("- Family details are stored (father, mother, sibling, emergency contact) and are hidden from this summary. Open Settings → Personal profile to view them.\n");
         }
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("FAMILY", List.of()));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("SOCIAL", List.of()));
+        sb.append("\n");
 
         sb.append("**9. Long-term Plans**\n");
         goalRepository.findByUserId(userId).stream().filter(g -> "ACTIVE".equalsIgnoreCase(g.getStatus())).limit(6)
                 .forEach(g -> sb.append("- ").append(g.getTitle()).append(" (").append(orUnknown(g.getStatus())).append(")").append("\n"));
+        appendMemoriesQuiet(sb, byCategory.getOrDefault("GOALS", List.of()));
         if (goalRepository.findByUserId(userId).isEmpty()) sb.append("- No goals stored.\n");
         sb.append("\n_").append(all.size()).append(" memories used; profile data from your Personal profile._");
         return sb.toString();
+    }
+
+    private void appendMemoriesQuiet(StringBuilder sb, List<AiMemory> memories) {
+        memories.stream().limit(4).forEach(m -> sb.append("- ").append(m.getContent())
+                .append(" _(").append(orUnknown(m.getCategory())).append(")_\n"));
     }
 
     private void appendMemories(StringBuilder sb, List<AiMemory> memories) {

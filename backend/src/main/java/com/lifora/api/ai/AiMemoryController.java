@@ -35,7 +35,7 @@ public class AiMemoryController {
                               @RequestParam(required = false) String source,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                              @RequestParam(defaultValue = "50") int limit) {
+                              @RequestParam(defaultValue = "100") int limit) {
         List<AiMemory> memories = repository.findByUserIdAndConfirmedTrueOrderByImportanceDescUpdatedAtDesc(user.id());
         if (q != null && !q.isBlank()) memories = search(memories, q.trim());
         if (category != null && !category.isBlank()) memories = memories.stream().filter(m -> category.equalsIgnoreCase(m.getCategory())).toList();
