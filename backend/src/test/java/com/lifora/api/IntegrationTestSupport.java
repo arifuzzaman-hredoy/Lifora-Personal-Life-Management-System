@@ -76,16 +76,22 @@ public abstract class IntegrationTestSupport {
         return new TestUser(email, "Str0ngPass!2026", null, json.path("token").asText(), json.path("user").path("id").asLong());
     }
 
+    /** Stable per-account forwarded IP so AI rate limits (60/min per IP) never trip across the test suite. */
+    private static String clientIp(TestUser user) {
+        long id = Math.max(1, user.id());
+        return "10.30." + (id / 250) + "." + (id % 250 + 1);
+    }
+
     protected MockHttpServletRequestBuilder web(MockHttpServletRequestBuilder builder, TestUser user) {
-        return builder.cookie(user.cookie()).header("X-Requested-With", "lifora-web");
+        return builder.cookie(user.cookie()).header("X-Requested-With", "lifora-web").header("X-Forwarded-For", clientIp(user));
     }
 
     protected MockHttpServletRequestBuilder desktop(MockHttpServletRequestBuilder builder, TestUser user) {
-        return builder.header("Authorization", "Bearer " + user.token());
+        return builder.header("Authorization", "Bearer " + user.token()).header("X-Forwarded-For", clientIp(user));
     }
 
     protected JsonNode getJson(String url, TestUser user) throws Exception {
-        String body = mockMvc.perform(get(url).cookie(user.cookie()))
+        String body = mockMvc.perform(get(url).cookie(user.cookie()).header("X-Forwarded-For", clientIp(user)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body);
     }
