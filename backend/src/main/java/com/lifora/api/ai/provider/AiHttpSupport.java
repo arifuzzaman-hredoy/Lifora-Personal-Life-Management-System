@@ -14,14 +14,32 @@ import java.util.Map;
 /** Shared HTTP plumbing and error classification for provider adapters. Never logs requests or keys. */
 final class AiHttpSupport {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final RestClient CLIENT = buildClient();
+    private static volatile int readTimeoutMs = 30_000;
+    private static volatile RestClient client;
 
     private AiHttpSupport() {}
 
-    private static RestClient buildClient() {
+    private static RestClient client() {
+        RestClient current = client;
+        if (current == null) {
+            synchronized (AiHttpSupport.class) {
+                if (client == null) client = buildClient(readTimeoutMs);
+                current = client;
+            }
+        }
+        return current;
+    }
+
+    /** Test-only: lowers the read timeout so timeout handling is verified without 30 second waits. */
+    static void setReadTimeoutForTests(int milliseconds) {
+        readTimeoutMs = Math.max(50, milliseconds);
+        client = null;
+    }
+
+    private static RestClient buildClient(int timeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(8000);
-        factory.setReadTimeout(30000);
+        factory.setConnectTimeout(Math.min(8000, timeoutMs));
+        factory.setReadTimeout(timeoutMs);
         return RestClient.builder().requestFactory(factory).build();
     }
 
@@ -35,7 +53,7 @@ final class AiHttpSupport {
 
     private static JsonNode request(HttpMethod method, String url, Map<String, String> headers, Object body) {
         try {
-            RestClient.RequestBodySpec spec = CLIENT.method(method)
+            RestClient.RequestBodySpec spec = client().method(method)
                     .uri(url)
                     .headers(h -> headers.forEach(h::set));
             String response = (body == null ? spec.retrieve() : spec.body(body).retrieve()).body(String.class);

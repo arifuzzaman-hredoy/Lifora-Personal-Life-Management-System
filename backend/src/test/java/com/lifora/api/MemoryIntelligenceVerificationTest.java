@@ -81,6 +81,28 @@ class MemoryIntelligenceVerificationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void historicalAndOutdatedPrecedenceUsesRealEvidence() throws Exception {
+        TestUser user = register("verify-memory-precedence");
+        AiMemory historical = memory(user, "Previously lived in Dhaka", "USER");
+        AiMemory stale = memory(user, "Project idea for later", "USER");
+        AiMemory fresh = memory(user, "Old meeting note", "USER");
+        java.time.Instant longAgo = java.time.Instant.now().minus(400, java.time.temporal.ChronoUnit.DAYS);
+        setUpdatedAt(historical.getId(), longAgo);
+        setUpdatedAt(stale.getId(), longAgo);
+
+        String text = chatText(user, "Memory accuracy audit");
+        String historicalRow = text.lines().filter(l -> l.contains("Previously lived in Dhaka")).findFirst().orElse("");
+        String staleRow = text.lines().filter(l -> l.contains("Project idea for later")).findFirst().orElse("");
+        String freshRow = text.lines().filter(l -> l.contains("Old meeting note")).findFirst().orElse("");
+        // Historical content keeps HISTORICAL even when stale; it is never reclassified as OUTDATED.
+        assertThat(historicalRow).contains("HISTORICAL").doesNotContain("OUTDATED");
+        // Missing confirmation + 400 days of age is OUTDATED.
+        assertThat(staleRow).contains("OUTDATED");
+        // The word "old" alone does not make a memory historical.
+        assertThat(freshRow).contains("CURRENT").doesNotContain("HISTORICAL");
+    }
+
+    @Test
     void conflictingMemoriesRemainTraceableAndAreNotOverwritten() throws Exception {
         TestUser user = register("verify-memory-conflict");
         AiMemory first = memory(user, "City: Dhaka", "USER");

@@ -44,6 +44,10 @@ class AiProviderAdapterHttpTest {
             lastBody.set(read(exchange));
             json(exchange, 200, "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini reply\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":5}}");
         });
+        server.createContext("/slow/models", exchange -> {
+            try { Thread.sleep(2000); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            json(exchange, 200, "{\"data\":[]}");
+        });
         server.createContext("/openai/models", exchange -> {
             lastAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             json(exchange, 200, "{\"data\":[{\"id\":\"llama-test\"},{\"id\":\"qwen-test\"}]}");
@@ -210,6 +214,18 @@ class AiProviderAdapterHttpTest {
         assertEquals("Cohere reply", response.text());
         assertEquals(7, response.promptTokens());
         assertTrue(lastBody.get().contains("\"preamble\":\"system prompt\""));
+    }
+
+    @Test
+    void readTimeoutIsReportedAsProviderUnavailable() {
+        AiHttpSupport.setReadTimeoutForTests(500);
+        try {
+            AiProviderException error = assertThrows(AiProviderException.class,
+                    () -> new TestGroq("/slow").discoverModels(new AiProviderCredentials("test-key", Map.of())));
+            assertEquals(AiProviderException.Kind.UNAVAILABLE, error.getKind());
+        } finally {
+            AiHttpSupport.setReadTimeoutForTests(30_000);
+        }
     }
 
     @Test

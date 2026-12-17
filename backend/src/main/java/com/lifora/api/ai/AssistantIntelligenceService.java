@@ -2,6 +2,10 @@ package com.lifora.api.ai;
 
 import com.lifora.api.academic.*;
 import com.lifora.api.ai.provider.AiDiagnosticsService;
+import com.lifora.api.career.CareerGoalRepository;
+import com.lifora.api.career.CareerProjectRepository;
+import com.lifora.api.career.CareerSkillRepository;
+import com.lifora.api.career.JobApplicationRepository;
 import com.lifora.api.finance.Budget;
 import com.lifora.api.finance.BudgetRepository;
 import com.lifora.api.finance.SavingsGoal;
@@ -65,6 +69,10 @@ public class AssistantIntelligenceService {
     private final TransactionRepository transactionRepository;
     private final TaskRepository taskRepository;
     private final HealthOverviewController healthOverviewController;
+    private final CareerGoalRepository careerGoalRepository;
+    private final CareerSkillRepository careerSkillRepository;
+    private final CareerProjectRepository careerProjectRepository;
+    private final JobApplicationRepository jobApplicationRepository;
 
     private static final Pattern PROFILE = Pattern.compile("\\b(personal profile|profile audit|my profile|about me|who am i|complete profile|what do you know about me)\\b|(আমার প্রোফাইল|আমার সম্পর্কে|ব্যক্তিগত প্রোফাইল|আমি কে)", Pattern.CASE_INSENSITIVE);
     private static final Pattern MEMORY = Pattern.compile("\\b(memory|memory accuracy|memories|memory audit|what do you remember|list (my )?memor|\\d+ memor|memory from|show memor)\\b|(স্মৃতি|মেমোরি|মনে আছে)", Pattern.CASE_INSENSITIVE);
@@ -88,6 +96,8 @@ public class AssistantIntelligenceService {
         if (RELIABILITY.matcher(text).find()) return Optional.of(new Reply(aiReliability(userId), "local-ai-runtime"));
         if (LANGUAGE.matcher(text).find()) return Optional.of(new Reply(languageConsistency(userId), "local-language"));
         if (HALLUCINATION.matcher(text).find() || UNKNOWN_FACT.matcher(text).find()) return Optional.of(new Reply(unknownInformation(userId), "local-verification"));
+        List<String> domains = detectDomains(text);
+        if (domains.size() >= 2) return Optional.of(new Reply(multiDomainReport(userId, domains, text), "local-multi"));
         if (HABIT_ROUTINE.matcher(text).find()) return Optional.of(new Reply(habitRoutineReport(userId), "local-habit-routine"));
         if (GOAL.matcher(text).find()) return Optional.of(new Reply(goalIntelligence(userId), "local-goals"));
         if (ACADEMIC.matcher(text).find()) return Optional.of(new Reply(academicIntelligence(userId), "local-academics"));
@@ -178,12 +188,20 @@ public class AssistantIntelligenceService {
         return "AI".equalsIgnoreCase(memory.getSource()) ? "UNVERIFIED" : "USER_PROVIDED";
     }
 
+    private static final Pattern HISTORICAL_MARKER = Pattern.compile(
+            "\\b(previously|used to|formerly|no longer|in the past|back then|সাবেক|পূর্বে|আগে)\\b", Pattern.CASE_INSENSITIVE);
+
     private String validity(AiMemory memory, boolean conflicted) {
+        // Conflict status always wins: a contradicted memory stays traceable as CONFLICTED.
         if (conflicted) return "CONFLICTED";
         if (memory.getUpdatedAt() == null) return "UNKNOWN";
-        String content = memory.getContent() == null ? "" : memory.getContent().toLowerCase(Locale.ROOT);
-        if (content.matches(".*\\b(previous|used to|old|former)\\b.*") || content.contains("আগে") || content.contains("পুরোনো")) return "HISTORICAL";
-        if (memory.getLastConfirmedAt() == null && memory.getUpdatedAt().isBefore(Instant.now().minus(180, ChronoUnit.DAYS))) return "OUTDATED";
+        String content = memory.getContent() == null ? "" : memory.getContent();
+        boolean historical = HISTORICAL_MARKER.matcher(content).find();
+        // Freshness uses real evidence only: an explicit confirmation timestamp or the last update.
+        boolean stale = memory.getLastConfirmedAt() == null
+                && memory.getUpdatedAt().isBefore(Instant.now().minus(180, ChronoUnit.DAYS));
+        if (historical) return "HISTORICAL";
+        if (stale) return "OUTDATED";
         return "CURRENT";
     }
 
@@ -662,7 +680,144 @@ public class AssistantIntelligenceService {
         return sb.toString();
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ Multi-intent
+
+    private static final java.util.Map<String, String> DOMAIN_PATTERNS = new java.util.LinkedHashMap<>();
+    static {
+        DOMAIN_PATTERNS.put("education", "educat|academic|study|studying|exam|subject|semester|assignment|শিক্ষা|একাডেমিক|পড়াশোনা|পরীক্ষা|সেমিস্টার");
+        DOMAIN_PATTERNS.put("career", "career|job|skills?|ক্যারিয়ার|চাকরি|দক্ষতা");
+        DOMAIN_PATTERNS.put("projects", "projects?|প্রকল্প");
+        DOMAIN_PATTERNS.put("finance", "financ|budget|savings?|money|income|expense|আর্থিক|অর্থ|বাজেট|সঞ্চয়");
+        DOMAIN_PATTERNS.put("health", "health|fitness|workout|sleep|স্বাস্থ্য|ফিটনেস|ঘুম");
+        DOMAIN_PATTERNS.put("goals", "\\bgoals?\\b|লক্ষ্য");
+        DOMAIN_PATTERNS.put("habits", "habits?|routines?|অভ্যাস|রুটিন");
+        DOMAIN_PATTERNS.put("personal", "personal profile|about me|profile|প্রোফাইল|ব্যক্তিগত");
+    }
+
+    /** Ordered, distinct domains mentioned in the request (habits and routines count as one). */
+    List<String> detectDomains(String text) {
+        List<String> domains = new ArrayList<>();
+        for (Map.Entry<String, String> entry : DOMAIN_PATTERNS.entrySet()) {
+            if (Pattern.compile(entry.getValue(), Pattern.CASE_INSENSITIVE).matcher(text).find()) domains.add(entry.getKey());
+        }
+        return domains;
+    }
+
+    private String multiDomainReport(Long userId, List<String> domains, String request) {
+        LocalDate today = LocalDate.now(zone(userId));
+        StringBuilder sb = new StringBuilder("### Combined Analysis · ").append(today).append("\n\n");
+        sb.append("_Original request: ").append(shorten(request, 200)).append("_\n\n");
+        List<String> summary = new ArrayList<>();
+
+        for (String domain : domains) {
+            switch (domain) {
+                case "education" -> {
+                    List<AcademicSubject> subjects = subjectRepository.findByUserId(userId);
+                    long active = subjects.stream().filter(AcademicSubject::isActive).count();
+                    List<AcademicExam> exams = examRepository.findByUserId(userId).stream()
+                            .filter(e -> e.getExamDate() != null && !e.getExamDate().isBefore(today))
+                            .sorted(Comparator.comparing(AcademicExam::getExamDate)).toList();
+                    int study = studySessionRepository.findByUserId(userId).stream()
+                            .filter(s -> s.isCompleted() && s.getSessionDate() != null && !s.getSessionDate().isBefore(today.minusDays(6)))
+                            .mapToInt(StudySession::getDurationMinutes).sum();
+                    sb.append("#### Education\n");
+                    sb.append("- Subjects: ").append(subjects.size()).append(" (").append(active).append(" active)\n");
+                    sb.append("- Upcoming exams: ").append(exams.size()).append(exams.isEmpty() ? "" : " · next: " + exams.get(0).getTitle() + " on " + exams.get(0).getExamDate()).append("\n");
+                    sb.append("- Study in the last 7 days: ").append(study).append(" minutes\n");
+                    if (subjects.isEmpty() && exams.isEmpty()) sb.append("- UNKNOWN: no academic records stored\n");
+                    summary.add("education: " + subjects.size() + " subjects, " + exams.size() + " upcoming exams, " + study + " study minutes (7d)");
+                }
+                case "career" -> {
+                    List<com.lifora.api.career.CareerGoal> goals = careerGoalRepository.findByUserId(userId);
+                    List<com.lifora.api.career.CareerSkill> skills = careerSkillRepository.findByUserId(userId);
+                    List<com.lifora.api.career.JobApplication> applications = jobApplicationRepository.findByUserId(userId);
+                    sb.append("#### Career\n");
+                    sb.append("- Career goals: ").append(goals.size()).append(" (").append(goals.stream().filter(g -> "ACTIVE".equalsIgnoreCase(g.getStatus())).count()).append(" active)\n");
+                    sb.append("- Skills tracked: ").append(skills.size()).append("\n");
+                    sb.append("- Job applications: ").append(applications.size()).append("\n");
+                    if (goals.isEmpty() && skills.isEmpty() && applications.isEmpty()) sb.append("- UNKNOWN: no career records stored\n");
+                    summary.add("career: " + goals.size() + " goals, " + skills.size() + " skills, " + applications.size() + " applications");
+                }
+                case "projects" -> {
+                    List<com.lifora.api.career.CareerProject> projects = careerProjectRepository.findByUserId(userId);
+                    sb.append("#### Projects\n");
+                    if (projects.isEmpty()) sb.append("- UNKNOWN: no project records stored\n");
+                    projects.stream().limit(8).forEach(p -> sb.append("- ").append(p.getName()).append(" · ").append(orUnknown(p.getStatus()))
+                            .append(" · ").append(p.getProgress() == null ? "UNKNOWN" : p.getProgress() + "%").append("\n"));
+                    summary.add("projects: " + projects.size() + " stored");
+                }
+                case "finance" -> {
+                    List<SavingsGoal> savings = savingsRepository.findByUserId(userId);
+                    List<Budget> budgets = budgetRepository.findByUserId(userId);
+                    long transactions = transactionRepository.findByUserId(userId).size();
+                    sb.append("#### Financial Goals\n");
+                    sb.append("- Savings goals: ").append(savings.size()).append("\n");
+                    savings.stream().limit(6).forEach(g -> sb.append("  - ").append(g.getName()).append(": ").append(num(g.getCurrentAmount()))
+                            .append(" / ").append(num(g.getTargetAmount())).append("\n"));
+                    sb.append("- Monthly budgets: ").append(budgets.size()).append(" · transactions: ").append(transactions).append("\n");
+                    if (savings.isEmpty() && budgets.isEmpty() && transactions == 0) sb.append("- UNKNOWN: no financial records stored\n");
+                    summary.add("finance: " + savings.size() + " savings goals, " + budgets.size() + " budgets, " + transactions + " transactions");
+                }
+                case "health" -> {
+                    try {
+                        HealthOverview h = healthOverviewController.overview(null, new com.lifora.api.security.AuthUser(userId, "", "USER", false));
+                        sb.append("#### Health\n");
+                        sb.append("- Workouts today: ").append(h.workoutsCompleted()).append(" (").append(h.workoutMinutes()).append(" min)\n");
+                        sb.append("- Water: ").append(h.waterMl()).append(" / ").append(h.waterGoalMl()).append(" ml · sleep: ")
+                                .append(h.sleepMinutes() == null ? "UNKNOWN" : h.sleepMinutes() + " min").append("\n");
+                        summary.add("health: " + h.workoutsCompleted() + " workouts, " + h.waterMl() + " ml water today");
+                    } catch (Exception e) {
+                        sb.append("#### Health\n- UNKNOWN: health overview unavailable\n");
+                        summary.add("health: UNKNOWN");
+                    }
+                }
+                case "goals" -> {
+                    List<Goal> goals = goalRepository.findByUserId(userId);
+                    sb.append("#### Goals\n");
+                    if (goals.isEmpty()) sb.append("- UNKNOWN: no goals stored\n");
+                    goals.stream().limit(8).forEach(g -> sb.append("- #").append(g.getId()).append(" ").append(escape(g.getTitle()))
+                            .append(" · ").append(normalizeGoalStatus(g.getStatus())).append(" · ").append(num(g.getCurrentValue()))
+                            .append("/").append(num(g.getTargetValue())).append(" ").append(orUnknown(g.getUnit())).append("\n"));
+                    summary.add("goals: " + goals.size() + " stored");
+                }
+                case "habits" -> {
+                    List<HabitOverview> habits = habitService.overview(userId, null, null);
+                    List<TodayItem> items = routineService.today(userId, today);
+                    long habitsDone = habits.stream().filter(HabitOverview::todayCompleted).count();
+                    long routineDone = items.stream().filter(i -> "DONE".equalsIgnoreCase(i.status()) || "COMPLETED".equalsIgnoreCase(i.status())).count();
+                    sb.append("#### Habits & Routines\n");
+                    sb.append("- Habits: ").append(habits.size()).append(" · completed today: ").append(habitsDone).append("\n");
+                    sb.append("- Routine items: ").append(items.size()).append(" · completed: ").append(routineDone).append("\n");
+                    if (habits.isEmpty() && items.isEmpty()) sb.append("- UNKNOWN: no habit or routine records stored\n");
+                    summary.add("habits: " + habitsDone + "/" + habits.size() + " done; routine: " + routineDone + "/" + items.size());
+                }
+                case "personal" -> {
+                    PersonalProfile profile = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
+                    sb.append("#### Personal\n");
+                    if (profile == null) {
+                        sb.append("- UNKNOWN: no personal profile stored\n");
+                    } else {
+                        sb.append("- Preferred name: ").append(orUnknown(profile.getPreferredName()))
+                                .append(" · Location: ").append(join(profile.getCity(), profile.getCountry()))
+                                .append(" · Institution: ").append(orUnknown(profile.getInstitution())).append("\n");
+                    }
+                    summary.add("personal: " + (profile == null ? "UNKNOWN" : "profile reviewed"));
+                }
+                default -> { }
+            }
+            sb.append("\n");
+        }
+
+        sb.append("#### Combined Summary\n");
+        for (String line : summary) sb.append("- ").append(line).append("\n");
+        sb.append("\n_Domains without stored data are reported as UNKNOWN; nothing is inferred._");
+        return sb.toString();
+    }
+
+    private String shorten(String text, int max) {
+        String value = text == null ? "" : text.replaceAll("\\s+", " ").trim();
+        return value.length() > max ? value.substring(0, max - 1) + "…" : value;
+    }
 
     private String stamp(Instant instant) {
         return instant == null ? "UNKNOWN timestamp" : instant.toString();

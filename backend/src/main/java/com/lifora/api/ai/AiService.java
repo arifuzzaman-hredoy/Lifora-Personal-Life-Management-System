@@ -73,6 +73,7 @@ public class AiService {
     private final AiGateway aiGateway;
     private final AiProviderConfigRepository aiProviderConfigRepository;
     private final AssistantIntelligenceService assistantIntelligence;
+    private final SensitiveDataFilter sensitiveDataFilter;
 
     private static final DateTimeFormatter PRETTY = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
@@ -768,11 +769,13 @@ public class AiService {
     }
 
     private String externalSystemPrompt(Long userId, String text) {
-        return "You are LIFORA, a concise, practical personal productivity assistant for the app's owner. "
+        String prompt = "You are LIFORA, a concise, practical personal productivity assistant for the app's owner. "
                 + "Use ONLY the real data in the user's LIFORA context below; never invent tasks, numbers, or events. "
                 + "If data is missing, say so and suggest what to log. Keep answers short, structured in Markdown, and action-oriented. "
                 + "Do not provide medical diagnosis. Today is " + LocalDate.now(zone(userId)) + " (" + zone(userId) + ").\n\n"
                 + "LIFORA context:\n" + externalContext(userId, text);
+        // Centralized minimization: applied to the complete prompt right before it can leave the server.
+        return sensitiveDataFilter.filter(prompt);
     }
 
     /** The whole conversation context that is handed to whichever provider answers. */
@@ -783,11 +786,24 @@ public class AiService {
             if (Set.of("user", "assistant").contains(m.getRole())) {
                 String content = m.getContent();
                 if (content.length() > 1500) content = content.substring(0, 1500);
-                messages.add(new AiChatRequest.AiChatMessage(m.getRole(), content));
+                messages.add(new AiChatRequest.AiChatMessage(m.getRole(), sensitiveDataFilter.filter(content)));
             }
         }
-        messages.add(new AiChatRequest.AiChatMessage("user", text));
+        messages.add(new AiChatRequest.AiChatMessage("user", sensitiveDataFilter.filter(text)));
         return messages;
+    }
+
+    /** Shareable subset of the personal profile: no DOB, blood group, health, family, finance, addresses or identifiers. */
+    private String externalProfileContext(Long userId) {
+        PersonalProfile p = profileRepository.findByUserId(userId).stream().findFirst().orElse(null);
+        if (p == null) return "no personal profile saved yet.";
+        List<String> parts = new ArrayList<>();
+        if (p.getCountry() != null) parts.add("country " + p.getCountry());
+        if (p.getSemester() != null) parts.add("semester " + p.getSemester());
+        if (p.getEmploymentStatus() != null) parts.add("employment: " + p.getEmploymentStatus());
+        if (p.getCareerGoal() != null) parts.add("career goal: " + p.getCareerGoal());
+        if (p.getLifeMission() != null) parts.add("mission: " + p.getLifeMission());
+        return parts.isEmpty() ? "profile exists but has no shareable context." : String.join("; ", parts);
     }
 
     private String profileContext(Long userId) {
@@ -877,14 +893,13 @@ public class AiService {
         String plans = planMyDay(userId);
         if (plans.length() > 2200) plans = plans.substring(0, 2200) + "…";
         StringBuilder sb = new StringBuilder();
-        sb.append("Owner personal profile: ").append(profileContext(userId)).append("\n");
+        sb.append("Owner personal profile (minimized): ").append(externalProfileContext(userId)).append("\n");
         sb.append("Relevant saved memories: ").append(memoryContext(userId, text)).append("\n");
         sb.append("Today summary: ").append(day.highlights().stream().limit(3).collect(Collectors.joining(" "))).append("\n");
         sb.append("Last 7 days metrics: tasks completed ").append(week.tasks().completed()).append(", open ").append(week.tasks().openNow())
                 .append(", overdue ").append(week.tasks().overdueNow()).append("; habit consistency ").append(week.habits().consistencyPct())
                 .append("%; routine adherence ").append(week.routine().adherencePct()).append("%; study minutes ").append(week.study().studyMinutes())
-                .append("; focus minutes ").append(week.study().focusMinutes()).append("; workouts ").append(week.health().workoutsCompleted())
-                .append("; finance income ").append(week.finance().income().toPlainString()).append(" / expense ").append(week.finance().expense().toPlainString()).append("\n");
+                .append("; focus minutes ").append(week.study().focusMinutes()).append("; workouts ").append(week.health().workoutsCompleted()).append("\n");
         sb.append("Habit analysis: ").append(habitAnalysis(userId).replaceAll("\\s+", " ")).append("\n");
         sb.append("Goals: ").append(goalsText(userId).replaceAll("\\s+", " ")).append("\n");
         sb.append("Today's plan:\n").append(plans).append("\n");

@@ -36,6 +36,7 @@ class AssistantIntelligenceIntegrationTest extends IntegrationTestSupport {
     @Autowired AcademicExamRepository examRepository;
     @Autowired PersonalProfileRepository profileRepository;
     @Autowired TransactionRepository transactionRepository;
+    @Autowired com.lifora.api.finance.SavingsGoalRepository savingsGoalRepository;
 
     private JsonNode chat(TestUser user, String content) throws Exception {
         String body = objectMapper.writeValueAsString(java.util.Map.of("content", content));
@@ -221,6 +222,37 @@ class AssistantIntelligenceIntegrationTest extends IntegrationTestSupport {
         assertThat(text).contains("### AI Reliability Diagnostics", "Free-only policy: enforced", "Configured providers: 0", "Local AI engine: available");
         assertThat(text).doesNotContain("### Health snapshot", "### Study overview");
         assertThat(getJson("/api/v1/ai/runtime", user).path("freeOnly").asBoolean()).isTrue();
+    }
+
+    @Test
+    void multiIntentCombinesEveryMentionedDomain() throws Exception {
+        TestUser user = register("intel-multi");
+        AcademicSubject subject = new AcademicSubject();
+        subject.setUserId(user.id());
+        subject.setName("Physics-II");
+        subject.setActive(true);
+        subjectRepository.save(subject);
+        com.lifora.api.finance.SavingsGoal savings = new com.lifora.api.finance.SavingsGoal();
+        savings.setUserId(user.id());
+        savings.setName("Laptop fund");
+        savings.setTargetAmount(new java.math.BigDecimal("100000"));
+        savings.setCurrentAmount(new java.math.BigDecimal("25000"));
+        savingsGoalRepository.save(savings);
+
+        String text = chatText(user, "Analyze my education, career, projects and financial goals together.");
+        assertThat(text).contains("### Combined Analysis", "#### Education", "#### Career", "#### Projects",
+                "#### Financial Goals", "#### Combined Summary");
+        assertThat(text).contains("Original request: Analyze my education");
+        assertThat(text).contains("Laptop fund");
+    }
+
+    @Test
+    void multiIntentWorksForBanglaAndMixedLanguage() throws Exception {
+        TestUser user = register("intel-multi-bn");
+        String bangla = chatText(user, "আমার শিক্ষা, ক্যারিয়ার এবং প্রকল্পগুলো একসাথে বিশ্লেষণ করো");
+        assertThat(bangla).contains("### Combined Analysis", "#### Education", "#### Career", "#### Projects");
+        String mixed = chatText(user, "Analyze my education আর career together");
+        assertThat(mixed).contains("### Combined Analysis", "#### Education", "#### Career");
     }
 
     // ------------------------------------------------------------------ edge cases
