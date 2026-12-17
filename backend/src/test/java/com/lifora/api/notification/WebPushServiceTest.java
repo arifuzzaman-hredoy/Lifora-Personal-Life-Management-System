@@ -58,8 +58,43 @@ class WebPushServiceTest {
     }
 
     @Test
-    void staysDisabledWithoutKeys() {
-        WebPushService service = new WebPushService(new LiforaProperties(), new ObjectMapper());
+    void sendsAnUnpaddedCryptoKeyHeader() throws Exception {
+        KeyPair vapid = keyPair();
+        KeyPair browser = keyPair();
+        LiforaProperties props = new LiforaProperties();
+        props.getVapid().setPublicKey(publicKey(vapid));
+        props.getVapid().setPrivateKey(privateKey(vapid));
+        WebPushService service = new WebPushService(props, new ObjectMapper());
+        service.init();
+        assertTrue(service.isConfigured());
+
+        java.util.concurrent.atomic.AtomicReference<String> cryptoKey = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/push", exchange -> {
+            cryptoKey.set(exchange.getRequestHeaders().getFirst("Crypto-Key"));
+            exchange.sendResponseHeaders(201, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            PushSubscription sub = new PushSubscription();
+            sub.setId(1L);
+            sub.setEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/push");
+            sub.setP256dh(publicKey(browser));
+            sub.setAuth(Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]));
+
+            assertEquals(WebPushService.SendOutcome.SENT, service.sendWithOutcome(sub, "Title", "Body", "/notifications"));
+            String header = cryptoKey.get();
+            assertTrue(header != null && header.startsWith("p256ecdsa="), "unexpected Crypto-Key header: " + header);
+            // FCM rejects the base64url padding that web-push 5.1.2 appends to p256ecdsa.
+            assertFalse(header.substring("p256ecdsa=".length()).contains("="), "padded Crypto-Key header: " + header);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void staysDisabledWithoutKeys() {        WebPushService service = new WebPushService(new LiforaProperties(), new ObjectMapper());
         service.init();
         assertFalse(service.isConfigured());
         assertNull(service.getPublicKey());

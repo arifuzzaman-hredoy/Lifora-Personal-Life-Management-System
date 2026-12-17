@@ -7,6 +7,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.martijndwars.webpush.PushService;
 import org.apache.http.HttpResponse;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +33,7 @@ public class WebPushService {
     private final LiforaProperties properties;
     private final ObjectMapper objectMapper;
     private PushService pushService;
+    private CloseableHttpClient httpClient;
     private String effectivePublicKey;
 
     @PostConstruct
@@ -45,6 +50,10 @@ public class WebPushService {
                 }
                 effectivePublicKey = derived;
                 pushService = new PushService(derived, priv.trim(), properties.getVapid().getSubject());
+                httpClient = HttpClients.custom()
+                        .setDefaultRequestConfig(org.apache.http.client.config.RequestConfig.custom()
+                                .setConnectTimeout(15_000).setConnectionRequestTimeout(15_000).setSocketTimeout(25_000).build())
+                        .build();
                 log.info("Web Push enabled with VAPID keys");
             } catch (Throwable e) {
                 pushService = null;
@@ -105,19 +114,31 @@ public class WebPushService {
             String json = objectMapper.writeValueAsString(payload);
             nl.martijndwars.webpush.Notification notification = new nl.martijndwars.webpush.Notification(
                     sub.getEndpoint(), sub.getP256dh(), sub.getAuth(), json.getBytes(StandardCharsets.UTF_8));
-            HttpResponse response = pushService.send(notification);
-            int status = response.getStatusLine().getStatusCode();
-            if (status >= 200 && status < 300) return SendOutcome.SENT;
-            if (status == 404 || status == 410) {
-                log.info("Web push subscription id={} is expired (HTTP {})", sub.getId(), status);
-                return SendOutcome.GONE;
+            HttpPost post = pushService.preparePost(notification, nl.martijndwars.webpush.Encoding.AES128GCM);
+            // web-push 5.1.2 pads the p256ecdsa value with '=' although base64url in HTTP headers must be
+            // unpadded; FCM rejects the padded header with HTTP 403 "crypto-key header had invalid format".
+            org.apache.http.Header cryptoKey = post.getFirstHeader("Crypto-Key");
+            if (cryptoKey != null) post.setHeader("Crypto-Key", stripBase64Padding(cryptoKey.getValue()));
+            try (CloseableHttpResponse response = httpClient.execute(post)) {
+                int status = response.getStatusLine().getStatusCode();
+                if (status >= 200 && status < 300) return SendOutcome.SENT;
+                if (status == 404 || status == 410) {
+                    log.info("Web push subscription id={} is expired (HTTP {})", sub.getId(), status);
+                    return SendOutcome.GONE;
+                }
+                log.warn("Web push failed for subscription id={} with HTTP {} ({})", sub.getId(), status, responseDetail(response));
+                return SendOutcome.FAILED;
             }
-            log.warn("Web push failed for subscription id={} with HTTP {} ({})", sub.getId(), status, responseDetail(response));
-            return SendOutcome.FAILED;
         } catch (Exception e) {
             log.warn("Web push delivery failed for subscription id={}: {}", sub.getId(), e.getClass().getSimpleName());
             return SendOutcome.FAILED;
         }
+    }
+
+    static String stripBase64Padding(String headerValue) {
+        // Remove only the trailing base64url padding of each parameter value, never the '=' that
+        // separates a parameter name (p256ecdsa=) from its value.
+        return headerValue == null ? null : headerValue.replaceAll("=+(?=;|$)", "");
     }
 
     /** Short, content-free description of a push service error response for diagnostics. */
