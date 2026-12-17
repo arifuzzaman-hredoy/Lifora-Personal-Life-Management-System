@@ -12,6 +12,8 @@ import java.util.Map;
 public class GeminiAdapter implements AiProviderAdapter {
     private static final String BASE = "https://generativelanguage.googleapis.com/v1beta";
 
+    protected String baseUrl() { return BASE; }
+
     @Override
     public AiProviderDefinition definition() {
         return new AiProviderDefinition(
@@ -33,7 +35,7 @@ public class GeminiAdapter implements AiProviderAdapter {
 
     @Override
     public List<AiModelInfo> discoverModels(AiProviderCredentials credentials) {
-        JsonNode root = AiHttpSupport.getJson(BASE + "/models?pageSize=200", headers(credentials));
+        JsonNode root = AiHttpSupport.getJson(baseUrl() + "/models?pageSize=200", headers(credentials));
         List<AiModelInfo> models = new ArrayList<>();
         for (JsonNode raw : root.path("models")) {
             String name = raw.path("name").asText("");
@@ -73,7 +75,7 @@ public class GeminiAdapter implements AiProviderAdapter {
         body.put("contents", contents);
         body.put("generationConfig", Map.of("temperature", request.temperature(), "maxOutputTokens", request.maxTokens()));
 
-        JsonNode root = AiHttpSupport.postJson(BASE + "/models/" + model + ":generateContent", headers(credentials), body);
+        JsonNode root = AiHttpSupport.postJson(baseUrl() + "/models/" + model + ":generateContent", headers(credentials), body);
         JsonNode candidate = root.path("candidates").path(0);
         StringBuilder text = new StringBuilder();
         for (JsonNode part : candidate.path("content").path("parts")) {

@@ -12,6 +12,8 @@ import java.util.Map;
 public class CohereAdapter implements AiProviderAdapter {
     private static final String BASE = "https://api.cohere.com";
 
+    protected String baseUrl() { return BASE; }
+
     @Override
     public AiProviderDefinition definition() {
         return new AiProviderDefinition(
@@ -33,7 +35,7 @@ public class CohereAdapter implements AiProviderAdapter {
 
     @Override
     public List<AiModelInfo> discoverModels(AiProviderCredentials credentials) {
-        JsonNode root = AiHttpSupport.getJson(BASE + "/v1/models?page_size=100", headers(credentials));
+        JsonNode root = AiHttpSupport.getJson(baseUrl() + "/v1/models?page_size=100", headers(credentials));
         List<AiModelInfo> models = new ArrayList<>();
         for (JsonNode raw : root.path("models")) {
             String name = raw.path("name").asText("");
@@ -66,7 +68,7 @@ public class CohereAdapter implements AiProviderAdapter {
         body.put("temperature", request.temperature());
         body.put("max_tokens", request.maxTokens());
 
-        JsonNode root = AiHttpSupport.postJson(BASE + "/v1/chat", headers(credentials), body);
+        JsonNode root = AiHttpSupport.postJson(baseUrl() + "/v1/chat", headers(credentials), body);
         StringBuilder text = new StringBuilder();
         for (JsonNode part : root.path("message").path("content")) {
             if (part.has("text")) text.append(part.path("text").asText());
