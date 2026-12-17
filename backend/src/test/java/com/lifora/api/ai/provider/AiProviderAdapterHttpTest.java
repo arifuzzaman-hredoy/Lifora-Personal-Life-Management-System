@@ -56,6 +56,10 @@ class AiProviderAdapterHttpTest {
             lastBody.set(read(exchange));
             json(exchange, 200, "{\"model\":\"llama-test\",\"choices\":[{\"message\":{\"content\":\"Groq reply\"}}],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}");
         });
+        server.createContext("/openai-truncated/chat/completions", exchange -> {
+            read(exchange);
+            json(exchange, 200, "{\"model\":\"llama-test\",\"choices\":[{\"message\":{\"content\":\"partial code\"},\"finish_reason\":\"length\"}]}");
+        });
         server.createContext("/openai-rate/models", exchange -> {
             exchange.getResponseHeaders().add("Retry-After", "30");
             json(exchange, 429, "{\"error\":{\"message\":\"rate limit reached\"}}");
@@ -161,6 +165,14 @@ class AiProviderAdapterHttpTest {
         assertEquals("Groq reply", response.text());
         assertEquals(4, response.promptTokens());
         assertTrue(lastBody.get().contains("\"model\":\"llama-test\""));
+    }
+
+    @Test
+    void truncatedProviderOutputIsFlagged() {
+        AiChatResponse response = new TestGroq("/openai-truncated").chat(new AiProviderCredentials("test-key", Map.of()), request("llama-test"));
+        assertTrue(response.text().startsWith("partial code"));
+        assertTrue(response.text().contains("output limit"));
+        assertTrue(response.text().contains("may be incomplete"));
     }
 
     @Test

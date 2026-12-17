@@ -64,6 +64,9 @@ abstract class OpenAiCompatibleAdapter implements AiProviderAdapter {
         if (text == null || text.isBlank()) {
             throw new AiProviderException(AiProviderException.Kind.UNKNOWN, "Provider returned no content");
         }
+        if ("length".equalsIgnoreCase(choice.path("finish_reason").asText(""))) {
+            text = text + "\n\n> [!WARNING]\n> The provider stopped at its output limit, so this answer may be incomplete. Ask for the next part to continue.";
+        }
         JsonNode usage = root.path("usage");
         return new AiChatResponse(
                 text.trim(),

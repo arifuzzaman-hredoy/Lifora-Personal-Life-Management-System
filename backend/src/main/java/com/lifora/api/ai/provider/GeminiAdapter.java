@@ -85,8 +85,12 @@ public class GeminiAdapter implements AiProviderAdapter {
             String reason = candidate.path("finishReason").asText("");
             throw new AiProviderException(AiProviderException.Kind.UNKNOWN, "Gemini returned no content" + (reason.isBlank() ? "" : " (" + reason + ")"));
         }
+        String content = text.toString().trim();
+        if ("MAX_TOKENS".equalsIgnoreCase(candidate.path("finishReason").asText(""))) {
+            content = content + "\n\n> [!WARNING]\n> Gemini stopped at its output limit, so this answer may be incomplete. Ask for the next part to continue.";
+        }
         JsonNode usage = root.path("usageMetadata");
-        return new AiChatResponse(text.toString().trim(), model,
+        return new AiChatResponse(content, model,
                 usage.path("promptTokenCount").isNumber() ? usage.path("promptTokenCount").asInt() : null,
                 usage.path("candidatesTokenCount").isNumber() ? usage.path("candidatesTokenCount").asInt() : null);
     }
