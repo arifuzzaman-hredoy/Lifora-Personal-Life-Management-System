@@ -44,7 +44,7 @@ jobs:
           PGPASSWORD: restore-only
         run: |
           set -euo pipefail
-          docker run -d --name lifora-restore -e POSTGRES_PASSWORD=restore-only -e POSTGRES_DB=restore -p 5432:5432 postgres:16
+          docker run -d --name lifora-restore -e POSTGRES_PASSWORD=restore-only -e POSTGRES_DB=restore -p 5432:5432 postgres:17
           for i in $(seq 1 30); do
             if pg_isready -h localhost -p 5432 -U postgres >/dev/null 2>&1; then break; fi
             sleep 2
