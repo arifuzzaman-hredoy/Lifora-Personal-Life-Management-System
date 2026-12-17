@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface NotificationRepository extends OwnedRepository<Notification> {
     List<Notification> findByUserIdAndReadFalseOrderByIdDesc(Long userId);
+    List<Notification> findTop5ByUserIdAndDeliveredAtIsNotNullOrderByIdDesc(Long userId);
     List<Notification> findByDeliveredAtIsNullAndScheduledAtLessThanEqualOrderByScheduledAtAsc(Instant now);
     List<Notification> findByUserIdAndReadFalseAndScheduledAtLessThanEqualAndDesktopDeliveredAtIsNullOrderByScheduledAtAsc(Long userId, Instant now);
     long countByUserIdAndReadFalse(Long userId);

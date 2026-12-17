@@ -160,20 +160,20 @@ public class DashboardController {
         out.put("goals", goals);
 
         List<Notification> notifications = notificationRepository.findByUserIdOrderByIdDesc(uid);
-        out.put("unreadNotifications", notifications.stream().filter(n -> !n.isRead()).count());
-        out.put("recentNotifications", notifications.stream().filter(n -> n.getDeliveredAt() != null).limit(5).toList());
+        out.put("unreadNotifications", notificationRepository.countByUserIdAndReadFalse(uid));
+        out.put("recentNotifications", notificationRepository.findTop5ByUserIdAndDeliveredAtIsNotNullOrderByIdDesc(uid));
 
         List<UpcomingSocial> social = socialCommitmentController.upcoming(30, auth);
         out.put("upcomingSocial", social.stream().limit(5).toList());
 
         Map<String, Object> automation = new LinkedHashMap<>();
-        automation.put("enabledRules", automationRuleRepository.findByUserId(uid).stream().filter(r -> r.isEnabled()).count());
-        automation.put("totalRules", automationRuleRepository.findByUserId(uid).size());
+        List<com.lifora.api.automation.AutomationRule> rules = automationRuleRepository.findByUserId(uid);
+        automation.put("enabledRules", rules.stream().filter(r -> r.isEnabled()).count());
+        automation.put("totalRules", rules.size());
         automation.put("recentExecutions", automationExecutionRepository.findTop100ByUserIdOrderByIdDesc(uid).stream().limit(3).toList());
         out.put("automation", automation);
 
-        FocusSession activeFocus = focusSessionRepository.findByUserIdOrderByIdDesc(uid).stream()
-                .filter(s -> "ACTIVE".equals(s.getStatus())).findFirst().orElse(null);
+        FocusSession activeFocus = focusSessionRepository.findFirstByUserIdAndStatusOrderByIdDesc(uid, "ACTIVE").orElse(null);
         out.put("activeFocus", activeFocus);
 
         // Next 7 days: exams and assignments for the "Coming up" strip

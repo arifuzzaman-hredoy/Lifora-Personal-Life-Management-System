@@ -175,14 +175,18 @@ class AutomationNotificationAiIntegrationTest extends IntegrationTestSupport {
         // Web push subscribe/unsubscribe (keys not configured in tests so public key is disabled)
         JsonNode key = getJson("/api/v1/notifications/push/public-key", user);
         assertThat(key.path("enabled").asBoolean()).isFalse();
-        postJson("/api/v1/notifications/push/subscribe", user, "{\"endpoint\":\"https://push.example.test/abc\",\"p256dh\":\"key\",\"auth\":\"secret\"}");
+        String pushEndpoint = "https://fcm.googleapis.com/fcm/send/junit-notification-center";
+        String p256dh = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[65]);
+        String auth = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
+        postJson("/api/v1/notifications/push/subscribe", user,
+                objectMapper.writeValueAsString(Map.of("endpoint", pushEndpoint, "p256dh", p256dh, "auth", auth)));
         JsonNode status = getJson("/api/v1/notifications/channels/status", user);
         assertThat(status.path("inApp").asBoolean()).isTrue();
         assertThat(status.path("webPushConfigured").asBoolean()).isFalse();
         assertThat(status.path("webPushSubscriptions").asInt()).isEqualTo(1);
         assertThat(status.path("telegramConfigured").asBoolean()).isFalse();
         assertThat(status.path("emailConfigured").asBoolean()).isFalse();
-        postJson("/api/v1/notifications/push/unsubscribe", user, "{\"endpoint\":\"https://push.example.test/abc\"}");
+        postJson("/api/v1/notifications/push/unsubscribe", user, objectMapper.writeValueAsString(Map.of("endpoint", pushEndpoint)));
         assertThat(getJson("/api/v1/notifications/channels/status", user).path("webPushSubscriptions").asInt()).isZero();
 
         // Delete

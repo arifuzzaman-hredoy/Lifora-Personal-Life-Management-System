@@ -12,7 +12,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -29,24 +28,37 @@ public class FinanceSummaryService {
         return preferenceService.getOrCreate(userId);
     }
 
-    private ZoneId zone(Long userId) {
+    private ZoneId zone(UserPreference pref) {
         try {
-            return ZoneId.of(pref(userId).getTimezone());
+            return ZoneId.of(pref.getTimezone());
         } catch (Exception e) {
             return ZoneId.of("Asia/Dhaka");
         }
     }
 
+    private ZoneId zone(Long userId) {
+        return zone(pref(userId));
+    }
+
+    private Map<Long, FinanceCategory> categories(Long userId) {
+        return categoryRepository.findByUserId(userId).stream().collect(Collectors.toMap(FinanceCategory::getId, c -> c));
+    }
+
     public FinanceReport report(Long userId, LocalDate from, LocalDate to) {
         if (to.isBefore(from)) throw ApiException.badRequest("'to' must be on or after 'from'");
-        Map<Long, FinanceCategory> categories = categoryRepository.findByUserId(userId).stream().collect(Collectors.toMap(FinanceCategory::getId, c -> c));
-        List<Transaction> txs = transactionRepository.findByUserId(userId).stream()
+        UserPreference pref = pref(userId);
+        return reportFrom(transactionRepository.findByUserId(userId), categories(userId), pref.getCurrency(), from, to);
+    }
+
+    /** Builds a report from data already in memory, so multi-month summaries do not re-query per month. */
+    private FinanceReport reportFrom(List<Transaction> all, Map<Long, FinanceCategory> categories, String currency, LocalDate from, LocalDate to) {
+        List<Transaction> txs = all.stream()
                 .filter(t -> t.getTransactionDate() != null && !t.getTransactionDate().isBefore(from) && !t.getTransactionDate().isAfter(to)).toList();
         BigDecimal income = txs.stream().filter(t -> "INCOME".equals(t.getType())).map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal expense = txs.stream().filter(t -> "EXPENSE".equals(t.getType())).map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         long days = from.until(to).getDays() + 1;
         BigDecimal avg = expense.divide(BigDecimal.valueOf(Math.max(1, days)), 2, RoundingMode.HALF_UP);
-        return new FinanceReport(from, to, pref(userId).getCurrency(), income, expense, income.subtract(expense), txs.size(), avg,
+        return new FinanceReport(from, to, currency, income, expense, income.subtract(expense), txs.size(), avg,
                 grouped(txs, categories, "EXPENSE"), grouped(txs, categories, "INCOME"));
     }
 
@@ -68,7 +80,8 @@ public class FinanceSummaryService {
     }
 
     public FinanceSummary summary(Long userId, String monthParam) {
-        ZoneId zone = zone(userId);
+        UserPreference pref = pref(userId);
+        ZoneId zone = zone(pref);
         YearMonth month;
         try {
             month = monthParam != null && !monthParam.isBlank() ? YearMonth.parse(monthParam) : YearMonth.now(zone);
@@ -77,10 +90,12 @@ public class FinanceSummaryService {
         }
         LocalDate start = month.atDay(1);
         LocalDate end = month.atEndOfMonth();
-        FinanceReport base = report(userId, start, end);
+        List<Transaction> all = transactionRepository.findByUserId(userId);
+        Map<Long, FinanceCategory> categories = categories(userId);
+        String currency = pref.getCurrency();
+        FinanceReport base = reportFrom(all, categories, currency, start, end);
         double savingsRate = base.income().signum() == 0 ? 0 : base.income().subtract(base.expense()).multiply(BigDecimal.valueOf(100)).divide(base.income(), 1, RoundingMode.HALF_UP).doubleValue();
-        Map<Long, FinanceCategory> categories = categoryRepository.findByUserId(userId).stream().collect(Collectors.toMap(FinanceCategory::getId, c -> c));
-        List<Transaction> monthTxs = transactionRepository.findByUserId(userId).stream()
+        List<Transaction> monthTxs = all.stream()
                 .filter(t -> t.getTransactionDate() != null && !t.getTransactionDate().isBefore(start) && !t.getTransactionDate().isAfter(end)).toList();
 
         List<BudgetStatus> budgets = new ArrayList<>();
@@ -97,11 +112,10 @@ public class FinanceSummaryService {
         List<MonthPoint> trend = new ArrayList<>();
         for (int i = 5; i >= 0; i--) {
             YearMonth m = month.minusMonths(i);
-            FinanceReport r = report(userId, m.atDay(1), m.atEndOfMonth());
+            FinanceReport r = reportFrom(all, categories, currency, m.atDay(1), m.atEndOfMonth());
             trend.add(new MonthPoint(m.toString(), r.income(), r.expense(), r.net()));
         }
-        List<Transaction> recent = transactionRepository.findByUserId(userId).stream()
-                .filter(t -> t.getTransactionDate() != null && !t.getTransactionDate().isBefore(start) && !t.getTransactionDate().isAfter(end))
+        List<Transaction> recent = monthTxs.stream()
                 .sorted(Comparator.comparing(Transaction::getTransactionDate).reversed().thenComparing(Transaction::getId, Comparator.reverseOrder())).limit(8).toList();
         List<SavingsGoal> goals = savingsRepository.findByUserId(userId);
         BigDecimal savingsTotal = goals.stream().map(SavingsGoal::getCurrentAmount).reduce(BigDecimal.ZERO, BigDecimal::add);

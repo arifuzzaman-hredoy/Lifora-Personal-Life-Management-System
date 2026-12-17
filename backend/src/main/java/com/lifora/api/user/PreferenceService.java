@@ -6,6 +6,8 @@ import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -13,16 +15,23 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class PreferenceService {
+    /** Request attribute used to reuse one preference row across every service involved in a request. */
+    private static final String REQUEST_ATTRIBUTE = PreferenceService.class.getName() + ".preference";
+
     private final UserPreferenceRepository repository;
     private final Validator validator;
 
     public UserPreference getOrCreate(Long userId) {
-        return repository.findByUserId(userId).stream().findFirst().orElseGet(() -> {
-            UserPreference pref = new UserPreference();
-            pref.setUserId(userId);
-            pref.setDashboardWidgets(UserPreference.defaultWidgets());
-            return repository.save(pref);
+        UserPreference cached = cached(userId);
+        if (cached != null) return cached;
+        UserPreference pref = repository.findByUserId(userId).stream().findFirst().orElseGet(() -> {
+            UserPreference created = new UserPreference();
+            created.setUserId(userId);
+            created.setDashboardWidgets(UserPreference.defaultWidgets());
+            return repository.save(created);
         });
+        cache(pref);
+        return pref;
     }
 
     public UserPreference update(Long userId, UserPreference body) {
@@ -37,6 +46,24 @@ public class PreferenceService {
                     .map(v -> v.getPropertyPath() + ": " + v.getMessage())
                     .sorted().collect(Collectors.joining("; ")));
         }
-        return repository.save(existing);
+        UserPreference saved = repository.save(existing);
+        cache(saved);
+        return saved;
+    }
+
+    private UserPreference cached(Long userId) {
+        ServletRequestAttributes attrs = requestAttributes();
+        if (attrs == null) return null;
+        Object value = attrs.getRequest().getAttribute(REQUEST_ATTRIBUTE);
+        return value instanceof UserPreference pref && userId.equals(pref.getUserId()) ? pref : null;
+    }
+
+    private void cache(UserPreference pref) {
+        ServletRequestAttributes attrs = requestAttributes();
+        if (attrs != null && pref != null) attrs.getRequest().setAttribute(REQUEST_ATTRIBUTE, pref);
+    }
+
+    private ServletRequestAttributes requestAttributes() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs ? attrs : null;
     }
 }
